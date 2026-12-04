@@ -266,14 +266,26 @@ function renderAccounts(){const select=$('accountSelect');select.replaceChildren
   select.parentElement.title=select.title;
   mysPanel?.update();
 }
+function assetCandidates(url){
+  try{
+    const parsed=new URL(url,location.href),name=parsed.pathname.split('/').pop().replace(/\.(webp|png|jpe?g)$/i,'');
+    if(parsed.hostname!=='static.nanoka.cc'||!/^UI_[A-Za-z0-9_-]+$/.test(name))return [url];
+    const local='https://planner-assets.local'+parsed.pathname;
+    return host?[local+'?cache=only',url,local]:[url,...(name.startsWith('UI_ItemIcon_')?['https://api.lunaris.moe/data/assets/items/'+name+'.webp']:[])];
+  }catch{return [url];}
+}
 function appendAsset(holder,url,name){
   const fallback=document.createElement('span');fallback.className='asset-fallback';fallback.textContent=name||'图标';fallback.hidden=Boolean(url);holder.append(fallback);
   if(!url)return;
   const img=document.createElement('img');img.alt='';img.decoding='async';
-  let retried=false;
-  img.onload=()=>{img.hidden=false;fallback.hidden=true;};
-  img.onerror=()=>{img.hidden=true;fallback.hidden=false;if(!retried){retried=true;setTimeout(()=>{if(img.isConnected){img.src=url+(url.includes('?')?'&':'?')+'retry=1';}},1200);}};
-  holder.append(img);img.src=url;
+  const candidates=assetCandidates(url);let index=0;
+  img.onload=()=>{img.hidden=false;fallback.hidden=true;
+    if(host&&index===1&&candidates.length===3){const warm=new Image();warm.src=candidates[2];}
+  };
+  img.onerror=()=>{fallback.hidden=false;img.hidden=true;
+    if(++index<candidates.length){img.src=candidates[index];}
+  };
+  holder.append(img);img.src=candidates[0];
 }
 function thumb(icon,name,css=''){
   const holder=document.createElement('span');holder.className=css;

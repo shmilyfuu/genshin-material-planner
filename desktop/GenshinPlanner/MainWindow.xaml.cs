@@ -55,7 +55,7 @@ public partial class MainWindow : Window
                 "planner.local",
                 Path.Combine(AppContext.BaseDirectory, "resources", "wwwroot"),
                 CoreWebView2HostResourceAccessKind.DenyCors);
-            core.AddWebResourceRequestedFilter("https://static.nanoka.cc/assets/gi/*", CoreWebView2WebResourceContext.Image);
+            core.AddWebResourceRequestedFilter("https://planner-assets.local/assets/gi/*", CoreWebView2WebResourceContext.Image);
             core.WebResourceRequested += OnIconRequested;
             core.WebMessageReceived += OnWebMessageReceived;
             Browser.Source = new Uri("https://planner.local/index.html");
@@ -76,7 +76,20 @@ public partial class MainWindow : Window
         if (b.Length >= 4 && b[0] == 255 && b[1] == 216 && b[^2] == 255 && b[^1] == 217) return "image/jpeg";
         return null;
     }
-    private async Task<byte[]> ReadIconAsync(string path)
+    private static readonly HttpClient IconHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> _imageHostCooldown = new();
+    private static IEnumerable<Uri> IconCandidates(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        yield return new Uri("https://static.nanoka.cc" + path);
+        if (name.StartsWith("UI_ItemIcon_", StringComparison.Ordinal))
+            yield return new Uri("https://api.lunaris.moe/data/assets/items/" + name + ".webp");
+        yield return new Uri("https://enka.network/ui/" + name + ".png");
+        yield return new Uri("https://gi.yatta.moe/assets/UI/" + name + ".png");
+        yield return new Uri("https://static.nanoka.cc/gi/UI/" + name + ".webp");
+        yield return new Uri("https://static.nanoka.cc/assets/gi/" + name + ".png");
+    }
+    private async Task<byte[]> ReadIconAsync(string path, bool cacheOnly)
     {
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path))).ToLowerInvariant();
         var dir = Path.Combine(CacheDir, "images");
@@ -91,16 +104,19 @@ public partial class MainWindow : Window
                 if (ImageMime(cached) is not null) return cached;
                 File.Delete(file);
             }
+            if (cacheOnly) throw new FileNotFoundException("图标尚未缓存");
             await _imageDownloads.WaitAsync();
             try
             {
-                var alternate = Path.ChangeExtension(path, path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) ? ".png" : ".webp");
-                foreach (var candidate in new[] {path, alternate}.Distinct())
+                foreach (var candidate in IconCandidates(path).Distinct())
                 {
+                    if (_imageHostCooldown.TryGetValue(candidate.Host, out var until) && until > DateTimeOffset.UtcNow) continue;
                     try
                     {
-                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-                        using var response = await Http.GetAsync(candidate.TrimStart('/'), timeout.Token);
+                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                        using var request = new HttpRequestMessage(HttpMethod.Get, candidate);
+                        request.Headers.TryAddWithoutValidation("Accept", "image/webp,image/png,image/jpeg,image/*;q=0.8");
+                        using var response = await IconHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
                         if (!response.IsSuccessStatusCode) continue;
                         var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token);
                         if (bytes.Length > 8 * 1024 * 1024 || ImageMime(bytes) is null) continue;
@@ -110,8 +126,8 @@ public partial class MainWindow : Window
                         finally { if (File.Exists(temp)) File.Delete(temp); }
                         return bytes;
                     }
-                    catch (HttpRequestException) { }
-                    catch (OperationCanceledException) { }
+                    catch (HttpRequestException) { _imageHostCooldown[candidate.Host] = DateTimeOffset.UtcNow.AddSeconds(30); }
+                    catch (OperationCanceledException) { _imageHostCooldown[candidate.Host] = DateTimeOffset.UtcNow.AddSeconds(30); }
                 }
                 throw new IOException("图标暂时无法加载");
             }
@@ -121,13 +137,17 @@ public partial class MainWindow : Window
     }
     private async void OnIconRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs args)
     {
-        if (!Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri) || uri.Host != "static.nanoka.cc" ||
+        if (!Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri) || uri.Host != "planner-assets.local" ||
             !Regex.IsMatch(uri.AbsolutePath, @"^/assets/gi/[A-Za-z0-9_.-]+\.(?:webp|png|jpg|jpeg)$", RegexOptions.IgnoreCase) || uri.AbsolutePath.Contains("..")) return;
         var deferral = args.GetDeferral();
         try
         {
-            var bytes = await ReadIconAsync(uri.AbsolutePath);
+            var bytes = await ReadIconAsync(uri.AbsolutePath, uri.Query == "?cache=only");
             args.Response = Browser.CoreWebView2.Environment.CreateWebResourceResponse(new MemoryStream(bytes), 200, "OK", "Content-Type: " + ImageMime(bytes) + "\r\nCache-Control: public, max-age=86400");
+        }
+        catch (FileNotFoundException)
+        {
+            args.Response = Browser.CoreWebView2.Environment.CreateWebResourceResponse(new MemoryStream(), 404, "Not Found", "Cache-Control: no-store");
         }
         catch
         {
