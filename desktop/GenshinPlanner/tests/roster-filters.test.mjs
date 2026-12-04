@@ -45,7 +45,7 @@ test('整张卡片打开设置、选中状态及弹窗层级',()=>{
   assert.ok(!js.includes('artwork.append(editButton(onEdit))'));assert.ok(js.includes('bindCard(card,onEdit,onEdit)'));
   assert.ok(js.includes('refreshSelection();'));
   assert.ok(!js.includes("addEventListener('dblclick'"));
-  assert.ok(js.includes('fallback.hidden=Boolean(icon)'));
+  assert.ok(js.includes('fallback.hidden=Boolean(url)'));
   assert.ok(js.includes("removeWeaponInstance(state,instance.id)"));
   assert.ok(js.includes("icon.className='calendar-material';icon.dataset.rank"));
   assert.ok(css.includes('#modal{z-index:60}'));

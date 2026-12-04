@@ -266,14 +266,18 @@ function renderAccounts(){const select=$('accountSelect');select.replaceChildren
   select.parentElement.title=select.title;
   mysPanel?.update();
 }
+function appendAsset(holder,url,name){
+  const fallback=document.createElement('span');fallback.className='asset-fallback';fallback.textContent=name||'图标';fallback.hidden=Boolean(url);holder.append(fallback);
+  if(!url)return;
+  const img=document.createElement('img');img.alt='';img.decoding='async';
+  let retried=false;
+  img.onload=()=>{img.hidden=false;fallback.hidden=true;};
+  img.onerror=()=>{img.hidden=true;fallback.hidden=false;if(!retried){retried=true;setTimeout(()=>{if(img.isConnected){img.src=url+(url.includes('?')?'&':'?')+'retry=1';}},1200);}};
+  holder.append(img);img.src=url;
+}
 function thumb(icon,name,css=''){
   const holder=document.createElement('span');holder.className=css;
-  const fallback=document.createElement('span');fallback.textContent=String(name||'?')[0];fallback.className='thumb-fallback';
-  fallback.hidden=Boolean(icon);holder.append(fallback);
-  if(icon){const img=document.createElement('img');img.alt='';
-    img.onerror=()=>{img.remove();fallback.hidden=false;};img.src=icon;holder.append(img);
-  }
-  return holder;
+  appendAsset(holder,icon,name);return holder;
 }
 function editButton(onEdit,css='card-settings'){
   const button=document.createElement('button');button.type='button';button.className=css;
@@ -324,11 +328,11 @@ function bindGoalDrag(card,id,horizontal=false){
 function goalActionButton(goal,action){
   const button=document.createElement('button');button.type='button';button.className='goal-toggle goal-action';
   if(action==='complete'){
-    button.innerHTML='<img alt="" src="icons/'+(goal.completed?'goal-completed':'goal-incomplete')+'.svg">';
+    button.innerHTML=goal.completed?'<span class="game-checkmark" aria-hidden="true"></span>':'<img alt="" src="icons/goal-incomplete.svg">';
     button.title=goal.completed?'恢复培养':'养成结束';button.setAttribute('aria-pressed',String(goal.completed===true));
     button.onclick=e=>{e.stopPropagation();goal.completed=!goal.completed;renderAll();save();};
   }else{
-    button.innerHTML='<img alt="" src="icons/goal-delete.svg">';button.title='删除培养目标';
+    button.innerHTML='<img alt="" src="icons/UI_Icon_TrashCan.png">';button.title='删除培养目标';
     button.onclick=e=>{e.stopPropagation();void deleteGoal(goal);};
   }
   button.setAttribute('aria-label',button.title);return button;
@@ -434,7 +438,7 @@ function rosterCard(row){
     const symbol=document.createElement('img');symbol.src='icons/training-active.png';symbol.alt='';
     training.append(symbol);artwork.append(training);
   }else if(goal?.completed){
-    const done=document.createElement('span');done.className='avatar-status done';done.append(Object.assign(document.createElement('img'),{src:'icons/goal-completed.svg',alt:''}));
+    const done=document.createElement('span');done.className='avatar-status done';done.append(Object.assign(document.createElement('span'),{className:'game-checkmark'}));
     done.title='养成结束';artwork.append(done);
   }
   if(row.instance){
@@ -544,7 +548,7 @@ function updateLinkedWeaponField(goal,body){
   if(!items.some(x=>x.id===selection))selection='';
   const newRow=weaponPicker('新建武器',choices,newWeaponId,v=>{newWeaponId=v;});
   newRow.hidden=selection!=='__new__';
-  const clear=document.createElement('button');clear.type='button';clear.className='linked-weapon-clear';clear.title='移除关联武器';clear.setAttribute('aria-label',clear.title);clear.innerHTML='<img src="icons/goal-close.svg" alt="">';
+  const clear=document.createElement('button');clear.type='button';clear.className='linked-weapon-clear';clear.title='移除关联武器';clear.setAttribute('aria-label',clear.title);clear.innerHTML='<img src="icons/UI_BtnIcon_CloseOL.png" alt="">';
   const picker=weaponPicker('关联武器',items,selection,v=>{selection=v;newRow.hidden=v!=='__new__';clear.hidden=!v;});
   clear.hidden=!selection;clear.onclick=()=>picker.setPickerValue('');
   const linked=document.createElement('div');linked.className='linked-weapon-row';linked.append(picker,clear);body.append(linked,newRow);
@@ -715,7 +719,7 @@ function refreshMoraInput(input,id){if(String(id)!=='202')return;const raw=activ
 function materialRow(item){
   const row=document.createElement('div');row.className='material-row';
   const image=document.createElement('span');image.className='material-img';image.dataset.rank=String(String(item.id)==='202'?3:item.rank);
-  const icon=document.createElement('img');icon.loading='lazy';icon.alt='';icon.src=itemIconUrl(item.id);icon.onerror=()=>icon.remove();image.append(icon);
+  appendAsset(image,itemIconUrl(item.id),item.name);
   image.title=item.name;image.setAttribute('aria-label',item.name);
   const controls=document.createElement('span');controls.className='material-number';
   const synced=state.inventoryMode==='synced',inventory=activeMaterialInventory(state);
@@ -829,7 +833,7 @@ function renderResults(){
       if(!single&&summaryOnlyShort&&presentation.status==='satisfied')continue;
       const tile=document.createElement('div');tile.className='result-material';tile.dataset.order=String(order.get(String(item.id))??99999);
       const image=document.createElement('span');image.className='material-img result-material-img';image.dataset.rank=String(String(item.id)==='202'?3:item.rank);
-      const img=document.createElement('img');img.loading='lazy';img.alt=item.name;img.src=itemIconUrl(item.id);img.onerror=()=>{img.remove();image.textContent=item.name;};image.append(img);
+      appendAsset(image,itemIconUrl(item.id),item.name);
       if(presentation.status==='craftable'){const badge=document.createElement('span');badge.className='craft-tag';badge.textContent='可合成';image.append(badge);}
       const value=document.createElement('span');value.className='result-quantity '+presentation.status+(String(item.id)==='202'?' mora-quantity':'');value.textContent=presentation.text;
       tile.title=[item.name,'库存：'+(unknown?'未知':(minimum?'至少 ':'')+displayNum(item.stock)),'直接需求：'+displayNum(item.count),'含合成消耗需求：'+displayNum(item.displayNeed),'实际刷取缺口：'+displayNum(item.lack),item.craftable?'现有材料可合成：'+item.craftable:'',single?'全部目标缺口：'+(global.get(String(item.id))?.lack||0):'',...(sources.get(String(item.id))||[]).map(x=>x.name+'：'+x.count)].filter(Boolean).join('\n');
@@ -838,7 +842,7 @@ function renderResults(){
     if(result.experience?.total&&(single||!summaryOnlyShort||result.experience.lack>0)){
       const exp=result.experience, tile=document.createElement('div');tile.className='result-material';tile.dataset.order=String(order.get('104003')??1);
       const image=document.createElement('span');image.className='material-img result-material-img';image.dataset.rank='4';
-      const img=document.createElement('img');img.alt='角色经验（折合大英雄的经验）';img.src=itemIconUrl(104003);image.append(img);
+      appendAsset(image,itemIconUrl(104003),'大英雄的经验');
       const unknown=state.inventoryMode==='synced'&&EXPERIENCE_BOOKS.some(b=>!Object.hasOwn(inv,String(b.id))||state.syncedInventoryMinimum?.[b.id]);
       const quantity=document.createElement('span');quantity.className='result-quantity '+(exp.lack===0?'satisfied':unknown?'unknown':'shortage');
       const books=experienceBookProgress(exp);quantity.textContent=(unknown&&exp.lack?'≥':'')+books.covered+'/'+books.required;
@@ -848,7 +852,7 @@ function renderResults(){
     if(result.weaponExperience?.total&&(single||!summaryOnlyShort||result.weaponExperience.lack>0)){
       const exp=result.weaponExperience, tile=document.createElement('div');tile.className='result-material';tile.dataset.order=String(order.get('104013')??1);
       const image=document.createElement('span');image.className='material-img result-material-img';image.dataset.rank='3';
-      const img=document.createElement('img');img.alt='武器经验（折合精锻用魔矿）';img.src=itemIconUrl(104013);image.append(img);
+      appendAsset(image,itemIconUrl(104013),'精锻用魔矿');
       const unknown=state.inventoryMode==='synced'&&WEAPON_ORES.some(b=>!Object.hasOwn(inv,String(b.id))||state.syncedInventoryMinimum?.[b.id]);
       const quantity=document.createElement('span');quantity.className='result-quantity '+(exp.lack===0?'satisfied':unknown?'unknown':'shortage');
       const books=weaponOreProgress(exp);quantity.textContent=(unknown&&exp.lack?'≥':'')+books.covered+'/'+books.required;
@@ -891,9 +895,7 @@ function renderCalendar(){
       const icon=document.createElement('span');icon.className='calendar-material';icon.dataset.rank=String(material.rank);
       icon.title=material.name+(material.highlight?' · 缺 '+displayNum(material.lack):' · 已满足');
       icon.setAttribute('role','img');icon.setAttribute('aria-label',icon.title);
-      const img=document.createElement('img');img.alt='';img.loading='lazy';
-      img.src=itemIconUrl(material.id);img.onerror=()=>img.remove();
-      icon.append(img);tray.append(icon);
+      appendAsset(icon,itemIconUrl(material.id),material.name);tray.append(icon);
     }
     if(!tray.childElementCount){const empty=document.createElement('span');empty.className='calendar-empty';empty.textContent='—';tray.append(empty);}
     cell.append(label,tray);box.append(cell);

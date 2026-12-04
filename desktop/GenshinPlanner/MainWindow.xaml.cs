@@ -55,6 +55,8 @@ public partial class MainWindow : Window
                 "planner.local",
                 Path.Combine(AppContext.BaseDirectory, "resources", "wwwroot"),
                 CoreWebView2HostResourceAccessKind.DenyCors);
+            core.AddWebResourceRequestedFilter("https://static.nanoka.cc/assets/gi/*", CoreWebView2WebResourceContext.Image);
+            core.WebResourceRequested += OnIconRequested;
             core.WebMessageReceived += OnWebMessageReceived;
             Browser.Source = new Uri("https://planner.local/index.html");
         }
@@ -63,6 +65,75 @@ public partial class MainWindow : Window
             MessageBox.Show(this, error.Message, "WebView2 启动失败",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private readonly SemaphoreSlim _imageDownloads = new(8);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _imageLocks = new();
+    private static string? ImageMime(byte[] b)
+    {
+        if (b.Length >= 24 && b.AsSpan(0,8).SequenceEqual(new byte[] {137,80,78,71,13,10,26,10})) return "image/png";
+        if (b.Length >= 16 && Encoding.ASCII.GetString(b,0,4) == "RIFF" && Encoding.ASCII.GetString(b,8,4) == "WEBP") return "image/webp";
+        if (b.Length >= 4 && b[0] == 255 && b[1] == 216 && b[^2] == 255 && b[^1] == 217) return "image/jpeg";
+        return null;
+    }
+    private async Task<byte[]> ReadIconAsync(string path)
+    {
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path))).ToLowerInvariant();
+        var dir = Path.Combine(CacheDir, "images");
+        var file = Path.Combine(dir, key + ".img");
+        var gate = _imageLocks.GetOrAdd(key, _ => new SemaphoreSlim(1));
+        await gate.WaitAsync();
+        try
+        {
+            if (File.Exists(file))
+            {
+                var cached = await File.ReadAllBytesAsync(file);
+                if (ImageMime(cached) is not null) return cached;
+                File.Delete(file);
+            }
+            await _imageDownloads.WaitAsync();
+            try
+            {
+                var alternate = Path.ChangeExtension(path, path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) ? ".png" : ".webp");
+                foreach (var candidate in new[] {path, alternate}.Distinct())
+                {
+                    try
+                    {
+                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                        using var response = await Http.GetAsync(candidate.TrimStart('/'), timeout.Token);
+                        if (!response.IsSuccessStatusCode) continue;
+                        var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token);
+                        if (bytes.Length > 8 * 1024 * 1024 || ImageMime(bytes) is null) continue;
+                        Directory.CreateDirectory(dir);
+                        var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                        try { await File.WriteAllBytesAsync(temp, bytes); File.Move(temp, file, true); }
+                        finally { if (File.Exists(temp)) File.Delete(temp); }
+                        return bytes;
+                    }
+                    catch (HttpRequestException) { }
+                    catch (OperationCanceledException) { }
+                }
+                throw new IOException("图标暂时无法加载");
+            }
+            finally { _imageDownloads.Release(); }
+        }
+        finally { gate.Release(); }
+    }
+    private async void OnIconRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs args)
+    {
+        if (!Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri) || uri.Host != "static.nanoka.cc" ||
+            !Regex.IsMatch(uri.AbsolutePath, @"^/assets/gi/[A-Za-z0-9_.-]+\.(?:webp|png|jpg|jpeg)$", RegexOptions.IgnoreCase) || uri.AbsolutePath.Contains("..")) return;
+        var deferral = args.GetDeferral();
+        try
+        {
+            var bytes = await ReadIconAsync(uri.AbsolutePath);
+            args.Response = Browser.CoreWebView2.Environment.CreateWebResourceResponse(new MemoryStream(bytes), 200, "OK", "Content-Type: " + ImageMime(bytes) + "\r\nCache-Control: public, max-age=86400");
+        }
+        catch
+        {
+            args.Response = Browser.CoreWebView2.Environment.CreateWebResourceResponse(new MemoryStream(), 503, "Unavailable", "Cache-Control: no-store");
+        }
+        finally { deferral.Complete(); }
     }
 
     private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
