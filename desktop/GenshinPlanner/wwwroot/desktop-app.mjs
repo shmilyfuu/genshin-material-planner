@@ -923,7 +923,7 @@ function inlineGoalField(goal,key,label,onChange){
     const control=document.createElement(isLevel?'input':'select');control.className='inline-goal-value';control.draggable=false;
     control.setAttribute('aria-label',label+(side?'目标':'当前'));control.dataset.goalRange=key;control.dataset.rangeSide=String(side);
     if(isLevel){control.type='number';control.min='1';control.max=String(max);control.step='1';control.value=String(range[side]);control.addEventListener('focus',()=>control.select());control.addEventListener('click',()=>control.select());control.addEventListener('keydown',e=>{if(e.key==='Enter')control.blur();});}
-    else{for(let n=0;n<=max;n++)control.add(new Option(isAsc?String(ASC_MIN[n]):String(n+1),String(n)));control.value=String(range[side]);}
+    else{for(let n=0;n<=max;n++){const option=new Option(String(isAsc?n:n+1),String(n));if(isAsc&&n===0)option.title='未突破';control.add(option);}control.value=String(range[side]);}
     control.addEventListener('pointerdown',e=>e.stopPropagation());
     control.onchange=()=>{if(!control.value.trim()){control.value=String(range[side]);return;}setGoalRangeValue(goal.config,key,side,Number(control.value),max);onChange?.();};
     field.append(control);
@@ -933,7 +933,7 @@ function inlineGoalField(goal,key,label,onChange){
 function renderResults(){
   const pending=entries().filter(e=>goalObjectId(e.plan)),all=pending.filter(e=>!e.plan.completed&&e.plan.enabled!==false);
   const inv=activeMaterialInventory(state),total=calculateMultiPlan(all,inv),holder=$('resultContent'),scroll=holder.scrollTop;holder.replaceChildren();
-  $('resultTitle').textContent='材料缺口';$('resultSummary').textContent=all.length+' 项培养中 · '+pending.filter(e=>!e.plan.completed&&e.plan.enabled===false).length+' 项暂停 · '+pending.filter(e=>e.plan.completed).length+' 项完成';
+  $('resultTitle').textContent='养成计算';$('resultSummary').textContent=all.length+' 项培养中 · '+pending.filter(e=>!e.plan.completed&&e.plan.enabled===false).length+' 项暂停 · '+pending.filter(e=>e.plan.completed).length+' 项完成';
   const global=new Map(total.groups.flatMap(g=>g.rows).map(r=>[String(r.id),r])),sources=materialContributions(all,state);
   const order=new Map();let sequence=0;const catalog=collectInventoryCatalog(pending);
   for(const [key] of categories)for(const group of catalog[key])for(const row of group.rows)order.set(String(row.id),sequence++);
@@ -942,7 +942,7 @@ function renderResults(){
     for(const group of result.groups)for(const item of materialDisplayRows(group)){
       const unknown=state.inventoryMode==='synced'&&!Object.hasOwn(inv,item.id),minimum=state.inventoryMode==='synced'&&state.syncedInventoryMinimum?.[item.id];
       const presentation=materialPresentation(item,{unknown,minimum});
-      if(!single&&summaryOnlyShort&&presentation.status==='satisfied')continue;
+      if(!single&&summaryOnlyShort&&presentation.status!=='shortage'&&presentation.status!=='unknown')continue;
       const tile=document.createElement('div');tile.className='result-material';tile.dataset.order=String(order.get(String(item.id))??99999);
       const image=document.createElement('span');image.className='material-img result-material-img';image.dataset.rank=String(String(item.id)==='202'?3:item.rank);
       appendAsset(image,itemIconUrl(item.id),item.name);
@@ -980,7 +980,7 @@ function renderResults(){
   summaryHead.append(Object.assign(document.createElement('h3'),{textContent:'全部培养目标'}));
   const filterLabel=document.createElement('label');filterLabel.className='summary-filter';filterLabel.append(document.createTextNode('仅显示不足'));
   const filterToggle=document.createElement('button');filterToggle.type='button';filterToggle.className='result-toggle';filterToggle.setAttribute('role','switch');filterToggle.setAttribute('aria-label','仅显示不足');filterToggle.setAttribute('aria-checked',String(summaryOnlyShort));filterToggle.onclick=()=>{summaryOnlyShort=!summaryOnlyShort;renderResults();};filterLabel.append(filterToggle);
-  const collapse=document.createElement('button');collapse.type='button';collapse.className='summary-collapse';collapse.innerHTML=svg('chevron');collapse.title=summaryCollapsed?'展开':'收起';collapse.setAttribute('aria-label',collapse.title);collapse.setAttribute('aria-expanded',String(!summaryCollapsed));collapse.onclick=()=>{summaryCollapsed=!summaryCollapsed;renderResults();};
+  const collapse=document.createElement('button');collapse.type='button';collapse.className='summary-collapse';collapse.innerHTML=svg('chevron');collapse.title=summaryCollapsed?'展开':'收起';collapse.setAttribute('aria-label',collapse.title);collapse.setAttribute('aria-expanded',String(!summaryCollapsed));summaryHead.onclick=e=>{if(filterLabel.contains(e.target))return;summaryCollapsed=!summaryCollapsed;renderResults();};
   summaryHead.prepend(collapse);summaryHead.append(filterLabel);summary.append(summaryHead);
   if(!summaryCollapsed)materials(summary,total);holder.append(summary);
   for(const entry of pending){
