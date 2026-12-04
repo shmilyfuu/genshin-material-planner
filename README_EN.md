@@ -35,13 +35,13 @@ Raw inventory is recovered per crafting family using demand, shortages and direc
 
 ## Installation and updates
 
-Download the Windows x64 ZIP from [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2) extract it to a writable folder, and run `GenshinPlanner.exe`.
+Download the Windows x64 ZIP from [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2), extract it to a writable folder, and run `GenshinPlanner.exe`.
 
 Requires Windows 10/11 x64 and Microsoft Edge WebView2 Runtime. The .NET runtime is included.
 
 Select Add Goal to open the integrated editor, choose a character or weapon, configure its current and target levels, ascension, talents, and linked weapon as applicable, then save. Select an active goal to view its materials, edit ranges on the shortage cards, or use the completion and pause controls to manage calculation.
 
-The app checks for formal updates on startup or from Settings. GitHub is preferred; GitCode is used on timeout or request failure. Failed downloads can be retried from the other source for the same version. Updates are verified using SHA-256.
+The development version checks for formal updates on startup or from Settings. Version 0.6.2 and earlier require a GitHub upgrade to a release with GitCode support. GitHub is preferred; GitCode is used on timeout or request failure. Failed downloads can be retried from the other source for the same version. Updates are verified using SHA-256.
 
 Back up the `data/` folder before updating. Replace application files with the new release while retaining this folder.
 

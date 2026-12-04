@@ -1,0 +1,44 @@
+name: Verify GitCode release access
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-gitcode-access.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.head_commit.message == 'Verify GitCode publishing access'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate publishing scripts and configured GitCode access
+        env:
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+        run: |
+          python3 -m py_compile .github/scripts/gitcode_manifest.py .github/scripts/publish-gitcode.py
+          python3 -m pip install requests
+          python3 - <<'PY'
+          import os
+          import requests
+          token = os.environ.get("GITCODE_TOKEN", "")
+          if not token:
+              raise SystemExit("GITCODE_TOKEN is missing from this repository")
+          for path in ("/user", "/repos/Ethanshmily/software-releases"):
+              try:
+                  response = requests.get("https://api.gitcode.com/api/v5" + path,
+                      params={"access_token": token}, timeout=(15, 30), allow_redirects=False)
+              except requests.RequestException:
+                  raise SystemExit("GitCode API network failure") from None
+              if response.status_code != 200:
+                  raise SystemExit("GitCode API HTTP " + str(response.status_code))
+              try:
+                  data = response.json()
+              except ValueError:
+                  raise SystemExit("GitCode API returned invalid JSON") from None
+              if path == "/user" and data.get("login") != "Ethanshmily":
+                  raise SystemExit("Unexpected GitCode account")
+              if path != "/user" and (data.get("private") is True or data.get("visibility") == "private" or data.get("default_branch") != "main"):
+                  raise SystemExit("Release repository configuration mismatch")
+          print("GitCode account and public release repository verified.")
+          PY
