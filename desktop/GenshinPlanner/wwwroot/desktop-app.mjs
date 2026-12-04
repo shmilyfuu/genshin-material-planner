@@ -1102,7 +1102,7 @@ async function loadGoalProfile(plan,read,characters=characterList,weapons=weapon
 }
 async function loadSnapshot(mode,strict=false,deadline=0){
   const catalog=await loadCatalog(mode,strict,deadline),selection=planSelection();
-  const results=await Promise.all(selection.plans.map(plan=>loadGoalProfile(plan,catalog.read,catalog.characters,catalog.weapons,strict||mode==='local')));
+  const results=await Promise.all(selection.plans.map(plan=>loadGoalProfile(plan,catalog.read,catalog.characters,catalog.weapons,strict)));
   return {...catalog,selection,profiles:new Map(selection.plans.map((p,i)=>[p.id,results[i]]))};
 }
 function snapshotChanged(next){
@@ -1114,7 +1114,7 @@ async function commitProfiles(next,token,account){
   const plans=state.plans;
   for(const plan of state.plans){if(goalKind(plan)!=='weapon')continue;const row=weaponRow(goalObjectId(plan));if(!row)continue;const max=weaponMaxAscension(row.rarity);plan.config.weapAsc=plan.config.weapAsc.map(n=>Math.min(max,n));const cfg=plan.config,instance=weaponInstance(state,plan.weaponInstanceId);if(!cfg.weapLevel)cfg.weapLevel=[Number(instance?.ascension)===cfg.weapAsc[0]?Number(instance.level)||ASC_MIN[cfg.weapAsc[0]]:ASC_MIN[cfg.weapAsc[0]],ASC_MAX[cfg.weapAsc[1]]];cfg.weapLevel=cfg.weapLevel.map((n,i)=>Math.max(ASC_MIN[cfg.weapAsc[i]],Math.min(ASC_MAX[cfg.weapAsc[i]],n)));}
   if(!state.materialInventoryMigrated&&plans.length){
-    const first=plans[0],entry=profiles.get(first.id);
+    const first=plans[0],entry=profiles.get(first.id)||{};
     const linked=first.linkedWeaponInstanceId?plans.find(g=>g.weaponInstanceId===first.linkedWeaponInstanceId):null;
     const weapon=linked?profiles.get(linked.id)?.weaponProfile:entry.weaponProfile;
     const missing=[];const legacy=migrateLegacyInventory(state.inv,entry.characterProfile,weapon,first.source.mergeRules,missing);
@@ -1141,7 +1141,13 @@ async function loadLists(force=false){
       if(force)snapshot=await loadOnlineSnapshot(report);
       else{
         try{snapshot=await loadSnapshot('local',true);}
-        catch{try{snapshot=await loadLunarisSnapshot('local',true);}catch{snapshot=await loadOnlineSnapshot(report);}}
+        catch{
+          try{snapshot=await loadLunarisSnapshot('local',true);}
+          catch{
+            try{snapshot=await loadSnapshot('local');}
+            catch{snapshot=await loadOnlineSnapshot(report);}
+          }
+        }
       }
       if(generation!==catalogGeneration||closing)return false;
       await applyCatalog(snapshot);
@@ -1184,7 +1190,8 @@ async function reloadAllProfiles(force=false){
   return withWait('profiles','正在加载培养资料…',10,async()=>{
     const token=++profileLoadToken,account=state.activeAccountId;
     const plans=[...state.plans],read=dataReader(force?'check':'normal');
-    const results=await Promise.all(plans.map(plan=>loadGoalProfile(plan,read)));
+    const lread=lunarisReader(force?'check':'normal');
+    const results=await Promise.all(plans.map(plan=>loadGoalProfile(plan,read,characterList,weaponList,false,lread)));
     if(token!==profileLoadToken||account!==state.activeAccountId||closing)return;
     await commitProfiles(new Map(plans.map((p,i)=>[p.id,results[i]])),token,account);
   });
