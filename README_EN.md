@@ -4,21 +4,21 @@
 
 A Windows desktop planner for Genshin Impact character and weapon upgrades, shared material inventory, and weekly domain schedules.
 
-**[Download v0.6.3](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3)**
+**[Download v0.6.4](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4)**
 
-[GitHub download](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) · [GitCode release repository](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.3) · [Development builds](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
+[GitHub download](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) · [GitCode release repository](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.4) · [Development builds](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
 
 ![Genshin Material Planner desktop interface](docs/images/screenshot.png)
 
 ## Features
 
-- A workspace combining the weekly domain schedule, active goals, material inventory, and shortages, with drag-and-drop goal ordering.
-- An integrated goal editor with character and weapon catalogs, name search, rarity, element, and weapon type filters.
-- Multiple upgrade goals with level, ascension, talent, pause, and completion settings; level and talent values can also be edited directly on shortage cards.
+- A workspace combining the weekly domain schedule, active goals, material inventory, and cultivation calculations, with drag-and-drop goal ordering.
+- An integrated goal editor with character and weapon catalogs, name search, rarity, element, and weapon type filters. Ascension controls display stage numbers 0–6 (0 before ascension), capped at stage 4 for one- and two-star weapons.
+- Multiple upgrade goals with level, ascension, talent, pause, and completion settings; level and talent values can also be edited directly on cultivation cards.
 - Independent instances of identical weapons, with options to link existing weapons or create new instances. All five weapon rarities are supported; one- and two-star weapons cap at Lv.70.
 - Catalog ordering by goal and ownership status, preview status, release date, and rarity; preview objects are marked with an asterisk.
 - Shared inventory calculations for ascension, talents, character EXP books, weapon enhancement ores, and Mora across goals.
-- Combined and individual material shortages with satisfied, craftable, missing, and unknown states.
+- Combined and individual cultivation calculations. Click the combined goal heading to expand or collapse it; the shortage-only filter retains remaining shortages after crafting and unknown inventory.
 - Weekly domain schedules for active upgrade goals.
 - Manual inventory fields select their contents when clicked; quick-add quantities with a live preview and confirmation or Enter.
 - Separate local planner accounts, goals, manual inventory, and synchronized inventory.
@@ -35,11 +35,11 @@ Raw inventory is recovered per crafting family using demand, shortages and direc
 
 ## Installation and updates
 
-Download the Windows x64 ZIP from [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) or [GitCode Releases](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.3), extract it to a writable folder, and run `GenshinPlanner.exe`.
+Download the Windows x64 ZIP from [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) or [GitCode Releases](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.4), extract it to a writable folder, and run `GenshinPlanner.exe`.
 
 Requires Windows 10/11 x64 and Microsoft Edge WebView2 Runtime. The .NET runtime is included.
 
-Select Add Goal to open the integrated editor, choose a character or weapon, configure its current and target levels, ascension, talents, and linked weapon as applicable, then save. Select an active goal to view its materials, edit ranges on the shortage cards, or use the completion and pause controls to manage calculation.
+Select Add Goal to open the integrated editor, choose a character or weapon, configure its current and target levels, ascension, talents, and linked weapon as applicable, then save. Select an active goal to view its materials, edit ranges on the cultivation cards, or use the completion and pause controls to manage calculation.
 
 The app checks for formal updates on startup or from Settings. Version 0.6.2 and earlier can upgrade through GitHub to v0.6.3 to enable GitCode fallback. GitHub is preferred; GitCode is used on timeout or request failure. Failed downloads can be retried from the other source for the same version. Download progress shows the active source and current speed; sustained slow downloads offer a choice to continue or switch sources. Updates are verified using SHA-256.
 

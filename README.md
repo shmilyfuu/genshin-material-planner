@@ -4,21 +4,21 @@
 
 面向原神的 Windows 桌面养成规划工具，支持多角色、多武器培养计划、共享材料库存与每周刷取日历。
 
-**[下载正式版 v0.6.3](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3)**
+**[下载正式版 v0.6.4](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4)**
 
-[GitHub 下载](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) · [GitCode 发行仓库](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.3) · [开发版构建](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
+[GitHub 下载](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) · [GitCode 发行仓库](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.4) · [开发版构建](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
 
 ![原神养成规划桌面版界面](docs/images/screenshot.png)
 
 ## 功能
 
-- 主界面集中展示刷取日历、正在培养的目标、背包材料与材料缺口；支持拖动调整培养目标顺序。
-- 通过「添加培养」进入统一的培养目标面板，按名称、星级、元素及武器类型筛选角色和武器，直接配置等级、突破与天赋。
-- 支持多项培养计划、暂停计算及养成结束；也可在材料缺口卡片中直接编辑培养等级和天赋。
+- 主界面集中展示刷取日历、正在培养的目标、背包材料与养成计算；支持拖动调整培养目标顺序。
+- 通过「添加培养」进入统一的培养目标面板，按名称、星级、元素及武器类型筛选角色和武器，直接配置等级、突破阶段与天赋，突破阶段使用 0–6 的实际编号（0 为未突破），一、二星武器最高第 4 阶段。
+- 支持多项培养计划、暂停计算及养成结束；也可在养成计算卡片中直接编辑培养等级和天赋。
 - 同名武器支持多个独立实例，角色可关联已有武器或新建武器实例。支持一至五星武器培养，低星武器最高 Lv.70。
 - 按培养与拥有状态、前瞻状态、首次推出日期及星级排列角色和武器；前瞻对象以名称后星号标识。
 - 统一计算多个培养目标的突破材料、天赋材料、角色经验书、武器强化矿石及摩拉，按材料 ID 共享库存。
-- 材料缺口区支持总览和单项目标对照，展示材料满足、可合成、缺少及未知状态，摩拉按数量使用万、亿单位。
+- 养成计算区支持全部培养目标与单项目标对照，点击总览标题可展开或收起。「仅显示不足」保留合成后仍不足及库存未知的材料；摩拉按数量使用万、亿单位。
 - 每周刷取日历显示当前培养目标所需的秘境材料。
 - 手动背包支持点击数量全选输入、通过加号快捷追加数量，并预览结果；支持确认按钮和 Enter 提交。
 - 多规划账号独立保存培养目标、角色、武器和手动／同步背包。
@@ -35,13 +35,13 @@
 
 ## 下载与使用
 
-1. 前往 [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) 下载 Windows x64 ZIP；也可从 [GitCode Releases](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.3) 下载相同发行包。
+1. 前往 [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) 下载 Windows x64 ZIP；也可从 [GitCode Releases](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.4) 下载相同发行包。
 2. 将压缩包解压到有写入权限的固定目录。
 3. 运行 `GenshinPlanner.exe`。
 
 系统要求：Windows 10/11 x64，Microsoft Edge WebView2 Runtime。发布包包含 .NET 运行时。
 
-点击顶部「添加培养」，在培养目标面板左侧选择角色或武器，右侧设置当前等级、目标等级、突破、天赋及关联武器，保存后加入培养计划。主界面可选择培养目标查看对应材料，使用缺口卡片中的等级控件调整计划，或通过养成结束与暂停计算控件管理培养状态。
+点击顶部「添加培养」，在培养目标面板左侧选择角色或武器，右侧设置当前等级、目标等级、突破、天赋及关联武器，保存后加入培养计划。主界面可选择培养目标查看对应材料，使用养成计算卡片中的等级控件调整计划，或通过养成结束与暂停计算控件管理培养状态。
 
 ## 更新与本地数据
 
