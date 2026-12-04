@@ -70,7 +70,7 @@ const $=id=>document.getElementById(id);
 const host=window.chrome?.webview;
 let sequence=0;const pending=new Map();
 if(host){host.addEventListener('message',ev=>{
-  const d=ev.data;if(d?.event==='update.progress'){renderUpdateProgress(d.progress);return;}if(d?.event==='app.closing'){void prepareClose();return;}if(!d||!pending.has(d.id))return;
+  const d=ev.data;if(d?.event==='asset.source'){recordAssetSource(d);return;}if(d?.event==='update.progress'){renderUpdateProgress(d.progress);return;}if(d?.event==='app.closing'){void prepareClose();return;}if(!d||!pending.has(d.id))return;
   const task=pending.get(d.id);pending.delete(d.id);
   if(d.ok)task.resolve(d.data);else task.reject(new Error(d.error||'操作失败'));
 });}
@@ -274,6 +274,35 @@ function assetCandidates(url){
     return host?[local+'?cache=only',url,local]:[url,...(name.startsWith('UI_ItemIcon_')?['https://api.lunaris.moe/data/assets/items/'+name+'.webp']:[])];
   }catch{return [url];}
 }
+const assetSourceStats=new Map();
+let assetStatusFrame=0;
+function recordAssetSource(event){
+  const source=String(event.source||'');
+  if(!source)return;
+  const stats=assetSourceStats.get(source)||{attempts:0,active:0,success:0,failed:0};
+  if(event.phase==='start'){stats.attempts++;stats.active++;}
+  else{stats.active=Math.max(0,stats.active-1);if(event.phase==='success')stats.success++;else stats.failed++;}
+  assetSourceStats.set(source,stats);scheduleAssetStatus();
+}
+function scheduleAssetStatus(){
+  if(assetStatusFrame)return;
+  assetStatusFrame=requestAnimationFrame(()=>{assetStatusFrame=0;
+    const node=$('assetStatus');if(!node)return;
+    const states=new Map();
+    for(const holder of document.querySelectorAll('[data-asset-key]')){
+      if(holder.closest('[hidden]'))continue;
+      const key=holder.dataset.assetKey,phase=holder.dataset.assetState;
+      const prior=states.get(key);
+      if(prior!=='ready')states.set(key,phase==='ready'?'ready':prior==='loading'||phase==='loading'?'loading':'missing');
+    }
+    const loading=[...states.values()].filter(v=>v==='loading').length,missing=[...states.values()].filter(v=>v==='missing').length;
+    const active=[...assetSourceStats].filter(([,v])=>v.active).map(([name])=>name);
+    const used=[...assetSourceStats].filter(([name,v])=>name!=='Nanoka'&&v.success).map(([name])=>name);
+    node.textContent=states.size?'图片 '+(states.size-loading-missing)+'/'+states.size+(loading?' · 加载 '+loading:'')+(missing?' · 缺失 '+missing:'')+(active.length?' · '+active.join(' / '):used.length?' · 备用 '+used.join(' / '):''):'';
+    node.dataset.tone=loading?'busy':missing?'error':'';
+    node.title=['当前界面图片：'+states.size+'，加载中：'+loading+'，缺失：'+missing,...[...assetSourceStats].map(([name,v])=>name+'：请求 '+v.attempts+'，成功 '+v.success+'，失败 '+v.failed+'，进行中 '+v.active)].join('\n');
+  });
+}
 function loadAssetImage(src){
   return new Promise((resolve,reject)=>{
     const img=new Image();img.alt='';img.decoding='async';
@@ -283,6 +312,7 @@ function loadAssetImage(src){
 }
 function appendAsset(holder,url,name){
   const fallback=document.createElement('span');fallback.className='asset-fallback';fallback.textContent=name||'图标';fallback.hidden=Boolean(url);holder.append(fallback);
+  holder.dataset.assetKey=url||'missing:'+name;holder.dataset.assetState=url?'loading':'missing';scheduleAssetStatus();
   if(!url)return;
   const candidates=assetCandidates(url);
   const load=()=>loadAssetImage(candidates[0]).catch(()=>{
@@ -290,7 +320,7 @@ function appendAsset(holder,url,name){
     if(candidates.length<2)throw Error('图片加载失败');
     return Promise.any(candidates.slice(1).map(loadAssetImage));
   });
-  load().then(img=>{fallback.hidden=true;holder.append(img);}).catch(()=>{fallback.hidden=false;});
+  load().then(img=>{fallback.hidden=true;holder.append(img);holder.dataset.assetState='ready';scheduleAssetStatus();}).catch(()=>{fallback.hidden=false;holder.dataset.assetState='missing';scheduleAssetStatus();});
 }
 function thumb(icon,name,css=''){
   const holder=document.createElement('span');holder.className=css;
@@ -565,7 +595,7 @@ function updateLinkedWeaponField(goal,body){
   if(!items.some(x=>x.id===selection))selection='';
   const newRow=weaponPicker('新建武器',choices,newWeaponId,v=>{newWeaponId=v;});
   newRow.hidden=selection!=='__new__';
-  const clear=document.createElement('button');clear.type='button';clear.className='linked-weapon-clear';clear.title='移除关联武器';clear.setAttribute('aria-label',clear.title);clear.innerHTML='<img src="icons/goal-close.svg" alt="">';
+  const clear=document.createElement('button');clear.type='button';clear.className='linked-weapon-clear';clear.title='移除关联武器';clear.setAttribute('aria-label',clear.title);
   const picker=weaponPicker('关联武器',items,selection,v=>{selection=v;newRow.hidden=v!=='__new__';clear.hidden=!v;});
   clear.hidden=!selection;clear.onclick=()=>picker.setPickerValue('');
   const linked=document.createElement('div');linked.className='linked-weapon-row';linked.append(picker,clear);body.append(linked,newRow);
@@ -920,7 +950,7 @@ function renderCalendar(){
   const heading=$('calendarHeading');
   heading.title=plan.unknown.length?`${plan.unknown.length} 种材料的开放日待核对：${plan.unknown.map(item=>item.name||item.id).join('、')}`:'按当前培养目标显示秘境材料';
 }
-function renderAll(){renderAccounts();renderGoals();renderFilters();renderRoster();renderInventory();renderResults();renderCalendar();}
+function renderAll(){renderAccounts();renderGoals();renderFilters();renderRoster();renderInventory();renderResults();renderCalendar();scheduleAssetStatus();}
 // Each refresh builds a separate catalog/profile snapshot before changing the displayed data.
 function dataReader(mode,strict=false){
   const requests=new Map();
@@ -1019,7 +1049,7 @@ async function loadLists(force=false){
       await applyCatalog(snapshot);
       taskStatus('lists','已载入 '+characterList.length+' 名角色、'+weaponList.length+' 类武器','success');
       return true;
-    }catch(e){taskStatus('lists','资料读取失败：'+e.message,'error');toast('检查网络后刷新资料');return false;}
+    }catch(e){if(characterList.length&&weaponList.length)taskStatus('lists','资料校验失败，继续使用本地资料','');else taskStatus('lists','资料读取失败：'+e.message,'error');toast('资料校验：'+e.message);return false;}
   });
 }
 function canApplyBackground(){

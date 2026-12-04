@@ -89,6 +89,19 @@ public partial class MainWindow : Window
         yield return new Uri("https://static.nanoka.cc/gi/UI/" + name + ".webp");
         yield return new Uri("https://static.nanoka.cc/assets/gi/" + name + ".png");
     }
+    private void ReportAssetSource(string source, string phase)
+    {
+        try { Reply(new { @event = "asset.source", source, phase }); }
+        catch (Exception) { }
+    }
+    private static string AssetSourceName(Uri candidate) => candidate.Host switch
+    {
+        "static.nanoka.cc" => "Nanoka",
+        "api.lunaris.moe" => "Lunaris",
+        "enka.network" => "Enka",
+        "gi.yatta.moe" => "Yatta",
+        _ => candidate.Host
+    };
     private async Task<byte[]> ReadIconAsync(string path, bool cacheOnly)
     {
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path))).ToLowerInvariant();
@@ -111,6 +124,9 @@ public partial class MainWindow : Window
                 foreach (var candidate in IconCandidates(path).Distinct())
                 {
                     if (_imageHostCooldown.TryGetValue(candidate.Host, out var until) && until > DateTimeOffset.UtcNow) continue;
+                    var source = AssetSourceName(candidate);
+                    var succeeded = false;
+                    ReportAssetSource(source, "start");
                     try
                     {
                         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -124,10 +140,12 @@ public partial class MainWindow : Window
                         var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
                         try { await File.WriteAllBytesAsync(temp, bytes); File.Move(temp, file, true); }
                         finally { if (File.Exists(temp)) File.Delete(temp); }
+                        succeeded = true;
                         return bytes;
                     }
                     catch (HttpRequestException) { _imageHostCooldown[candidate.Host] = DateTimeOffset.UtcNow.AddSeconds(30); }
                     catch (OperationCanceledException) { _imageHostCooldown[candidate.Host] = DateTimeOffset.UtcNow.AddSeconds(30); }
+                    finally { ReportAssetSource(source, succeeded ? "success" : "failed"); }
                 }
                 throw new IOException("图标暂时无法加载");
             }
