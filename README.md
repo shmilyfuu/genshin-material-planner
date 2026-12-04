@@ -4,45 +4,44 @@
 
 面向原神的 Windows 桌面养成规划工具，支持多角色、多武器培养计划、共享材料库存与每周刷取日历。
 
-**[下载正式版 v0.6.2](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2)**
+**[下载正式版 v0.6.3](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3)**
 
-[GitHub 下载](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2) · [Gitee 下载](https://gitee.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2) · [开发版构建](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
+[GitHub 下载](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) · [Gitee 下载](https://gitee.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) · [开发版构建](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
 
 ![原神养成规划桌面版界面](docs/images/screenshot.png)
 
 ## 功能
 
-- 支持一至五星武器突破，低星武器最高培养至 Lv.70。
-- 前瞻角色与武器以名称后星号标识；培养卡片使用游戏原始图标。
-- 单项缺口显示包含材料合成所需的实际低阶缺口。
-- 库存同步、游戏资料加载及导入等任务显示居中的黄色圆点等待提示，任务结束后自动恢复界面操作。
-- 手动背包支持快捷追加材料数量，确认按钮或 Enter 提交，并预览追加后的库存。
-- 启动优先读取本地游戏资料，后台校验远程变化，仅在资料变化时更新界面；离线可使用已有缓存。
-- 角色、武器图鉴，支持名称搜索、星级、元素和武器类型筛选。
-- 独立配置角色等级、突破、天赋和武器等级，支持多项培养计划、暂停及完成状态。
-- 同名武器支持多个独立实例，角色可关联武器实例。
-- 按培养与拥有状态、前瞻状态、首次推出日期及星级统一排列角色和武器。
-- 多个培养目标共享材料库存，按材料 ID 汇总需求并计算缺口，支持单项与全部目标对照。
-- 每周刷取日历，显示当前培养目标所需秘境材料。
-- 多规划账号独立保存培养目标、角色、武器和库存。
-- 导入 GGScanner GOOD v3 数据，匹配角色及武器的当前练度。
-- 支持材料数量手动输入、微调及规划配置导入导出。
+- 主界面集中展示刷取日历、正在培养的目标、背包材料与材料缺口；支持拖动调整培养目标顺序。
+- 通过「添加培养」进入统一的培养目标面板，按名称、星级、元素及武器类型筛选角色和武器，直接配置等级、突破与天赋。
+- 支持多项培养计划、暂停计算及养成结束；也可在材料缺口卡片中直接编辑培养等级和天赋。
+- 同名武器支持多个独立实例，角色可关联已有武器或新建武器实例。支持一至五星武器培养，低星武器最高 Lv.70。
+- 按培养与拥有状态、前瞻状态、首次推出日期及星级排列角色和武器；前瞻对象以名称后星号标识。
+- 统一计算多个培养目标的突破材料、天赋材料、角色经验书、武器强化矿石及摩拉，按材料 ID 共享库存。
+- 材料缺口区支持总览和单项目标对照，展示材料满足、可合成、缺少及未知状态，摩拉按数量使用万、亿单位。
+- 每周刷取日历显示当前培养目标所需的秘境材料。
+- 手动背包支持点击数量全选输入、通过加号快捷追加数量，并预览结果；支持确认按钮和 Enter 提交。
+- 多规划账号独立保存培养目标、角色、武器和手动／同步背包。
+- 支持 GGScanner GOOD v3 数据导入，匹配角色与武器当前练度，以及规划配置导入导出。
+- 启动优先使用本地游戏资料，后台检查远程变化。Nanoka 不可用时尝试 Lunaris 备用资料；离线时保留有效缓存。
+- 游戏图片使用本地持久化缓存，缺失图片通过多个来源获取，角色与武器目录图片支持后台预缓存。
+- 库存同步、资料加载及导入等任务显示居中等待提示，任务结束后恢复界面操作。
 
 ### 米游社材料同步
 
 支持扫码自动确认、自动读取国服 UID，并绑定已有规划账号或新建规划账号。顶部「同步库存」按当前规划账号的绑定执行同步。通过米游社官方养成计算器的角色和武器目录进行全量材料探测，覆盖官方已收录的未拥有角色与武器。
 
-按材料系列结合需求、缺口和剩余材料反推原始库存，对未确定的品质追加请求。可证明的库存下限单独标记，未知材料留空。每个规划账号独立保存手动背包与同步背包，切换模式后按所选库存计算材料缺口和日历。同步背包为只读，手动背包支持编辑。同步背包可核对手动库存及数量差异，点击「应用到手动背包」后将所有已确认的数量写入手动背包；下限与未知数量保留原手动记录。部分材料库存仍可能只能获得下限或无法确定。
+按材料系列结合需求、缺口和剩余材料反推原始库存，对未确定的品质追加请求。可证明的库存下限单独标记，未知材料留空。每个规划账号独立保存手动背包与同步背包，切换模式后按所选库存计算材料缺口和日历。同步背包为只读，手动背包支持编辑。同步背包可核对手动库存及数量差异，点击「应用背包」后将所有已确认的数量写入手动背包；下限与未知数量保留原手动记录。部分材料库存仍可能只能获得下限或无法确定。
 
 ## 下载与使用
 
-1. 前往 [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2) 或 [Gitee Releases](https://gitee.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2) 下载 Windows x64 ZIP。
+1. 前往 [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) 或 [Gitee Releases](https://gitee.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) 下载 Windows x64 ZIP。
 2. 将压缩包解压到有写入权限的固定目录。
 3. 运行 `GenshinPlanner.exe`。
 
 系统要求：Windows 10/11 x64，Microsoft Edge WebView2 Runtime。发布包包含 .NET 运行时。
 
-单击角色或武器卡片可查看材料与缺口，点击卡片右上角提升指南按钮可配置培养目标。再次单击选中卡片可返回全部目标视图。
+点击顶部「添加培养」，在培养目标面板左侧选择角色或武器，右侧设置当前等级、目标等级、突破、天赋及关联武器，保存后加入培养计划。主界面可选择培养目标查看对应材料，使用缺口卡片中的等级控件调整计划，或通过养成结束与暂停计算控件管理培养状态。
 
 ## 更新与本地数据
 
@@ -58,6 +57,8 @@ data/
   planner.json.bak
   desktop-layout.json
   NanokaCache/
+    images/
+  LunarisCache/
   ReleaseCache/
   Miyoushe/
   WebView2/
@@ -68,12 +69,14 @@ data/
 ## 数据来源
 
 - [Nanoka](https://nanoka.cc/)：角色、武器、材料与正式服及前瞻数据。
+- [Lunaris](https://api.lunaris.moe/)：备用角色、武器及材料资料；正式服和前瞻状态以可用版本资料为准。
+- [Enka Network](https://enka.network/) 与 [Yatta](https://gi.yatta.moe/)：备用游戏图片资源。
 - [GachaTracker](https://www.gachatracker.app/games/genshin/)：角色与武器发布时间。
 - [Snap.Metadata](https://github.com/SnapHutaoRemasteringProject/Snap.Metadata)：历史卡池记录，补充发布时间。
 - 米游社养成计算器：材料库存探测。
 - [SeelieEx](https://github.com/KeyPJ/seelieEx)：材料请求方式参考。
 
-外部数据接口变更可能影响资料读取和同步。
+外部数据接口变更可能影响资料读取和同步。在线资料获取失败时保留可用本地缓存；新资料及缺失图片需要联网获取。
 
 ## 开发
 

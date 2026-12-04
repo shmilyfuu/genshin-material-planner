@@ -4,29 +4,28 @@
 
 A Windows desktop planner for Genshin Impact character and weapon upgrades, shared material inventory, and weekly domain schedules.
 
-**[Download v0.6.2](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2)**
+**[Download v0.6.3](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3)**
 
-[GitHub download](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2) · [Gitee download](https://gitee.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2) · [Development builds](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
+[GitHub download](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) · [Gitee download](https://gitee.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) · [Development builds](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
 
 ![Genshin Material Planner desktop interface](docs/images/screenshot.png)
 
 ## Features
 
-- Weapon ascension for all five rarities; one- and two-star weapons cap at Lv.70.
-- Preview objects are marked with an asterisk after the centered name.
-- Individual deficits include lower-tier materials required for crafting.
-- A centered yellow-dot waiting indicator locks the interface during inventory synchronization, game data loading, and imports until active blocking tasks finish.
-- Quick-add material quantities with a confirmation button or Enter and a live inventory preview.
-- Load cached game data first, validate remote changes in the background, and apply updated data when the interface is idle. Existing caches remain available offline.
-- Character and weapon catalogs with search, rarity, element, and weapon type filters.
-- Multiple independent upgrade goals with level, ascension, talent, pause, and completion settings.
-- Independent instances of identical weapons and character-to-weapon links.
-- Unified catalog ordering by goal and ownership status, preview status, release date, and rarity.
-- Shared material inventory, combined shortages, and individual goal comparisons.
-- Weekly domain schedule for active upgrade goals.
-- Separate local planner accounts, inventory, and goals.
-- GGScanner GOOD v3 imports for character and weapon progression.
-- Manual inventory editing and planner configuration import/export.
+- A workspace combining the weekly domain schedule, active goals, material inventory, and shortages, with drag-and-drop goal ordering.
+- An integrated goal editor with character and weapon catalogs, name search, rarity, element, and weapon type filters.
+- Multiple upgrade goals with level, ascension, talent, pause, and completion settings; level and talent values can also be edited directly on shortage cards.
+- Independent instances of identical weapons, with options to link existing weapons or create new instances. All five weapon rarities are supported; one- and two-star weapons cap at Lv.70.
+- Catalog ordering by goal and ownership status, preview status, release date, and rarity; preview objects are marked with an asterisk.
+- Shared inventory calculations for ascension, talents, character EXP books, weapon enhancement ores, and Mora across goals.
+- Combined and individual material shortages with satisfied, craftable, missing, and unknown states.
+- Weekly domain schedules for active upgrade goals.
+- Manual inventory fields select their contents when clicked; quick-add quantities with a live preview and confirmation or Enter.
+- Separate local planner accounts, goals, manual inventory, and synchronized inventory.
+- GGScanner GOOD v3 imports for character and weapon progression, plus planner configuration import/export.
+- Local game data is loaded first, with remote checks in the background. Lunaris is a fallback when Nanoka is unavailable; valid cached data remains available offline.
+- Persistent local image caching, multiple image sources, and background prefetching of catalog artwork.
+- A centered waiting indicator during blocking synchronization, loading, and import tasks.
 
 ### Miyoushe inventory synchronization
 
@@ -36,11 +35,11 @@ Raw inventory is recovered per crafting family using demand, shortages and direc
 
 ## Installation and updates
 
-Download the Windows x64 ZIP from [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2) or [Gitee Releases](https://gitee.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2), extract it to a writable folder, and run `GenshinPlanner.exe`.
+Download the Windows x64 ZIP from [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) or [Gitee Releases](https://gitee.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3), extract it to a writable folder, and run `GenshinPlanner.exe`.
 
 Requires Windows 10/11 x64 and Microsoft Edge WebView2 Runtime. The .NET runtime is included.
 
-Click a catalog card to view its materials, and use the upgrade button on the card to configure its goal.
+Select Add Goal to open the integrated editor, choose a character or weapon, configure its current and target levels, ascension, talents, and linked weapon as applicable, then save. Select an active goal to view its materials, edit ranges on the shortage cards, or use the completion and pause controls to manage calculation.
 
 The app checks for formal updates on startup or from Settings. GitHub is preferred; Gitee is used on timeout or request failure. Failed downloads can be retried from the other source for the same version. Updates are verified using SHA-256.
 
@@ -51,12 +50,14 @@ Planner data and caches are stored locally. Miyoushe credentials are encrypted u
 ## Data sources
 
 - [Nanoka](https://nanoka.cc/): character, weapon, material, and live/preview data.
+- [Lunaris](https://api.lunaris.moe/): fallback character, weapon, and material data, subject to available version information.
+- [Enka Network](https://enka.network/) and [Yatta](https://gi.yatta.moe/): fallback game artwork.
 - [GachaTracker](https://www.gachatracker.app/games/genshin/): release dates.
 - [Snap.Metadata](https://github.com/SnapHutaoRemasteringProject/Snap.Metadata): historical banner data.
-- Miyoushe enhancement calculator: inventory observations in the development build.
+- Miyoushe enhancement calculator: inventory observations.
 - [SeelieEx](https://github.com/KeyPJ/seelieEx): reference for material requests.
 
-Changes to external services may affect data loading and synchronization.
+Changes to external services may affect data loading and synchronization. Valid local data is retained when online checks fail; new data and missing artwork require network access.
 
 ## Development
 
