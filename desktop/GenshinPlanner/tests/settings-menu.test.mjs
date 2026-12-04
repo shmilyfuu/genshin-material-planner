@@ -64,7 +64,7 @@ test('账号选择位于同步按钮前，状态栏位于工作区底部，更�
  const html=read('index.html'),app=read('desktop-app.mjs');
  const header=html.match(/<header class="app-header">[\s\S]*?<\/header>/)[0];
  assert.ok(header.indexOf('class="header-spacer"')<header.indexOf('id="accountSelect"'));assert.ok(header.indexOf('id="accountSelect"')<header.indexOf('id="syncInventoryButton"'));
- assert.ok(header.indexOf('id="boundUid"')<header.indexOf('class="header-spacer"'));
+ assert.ok(!header.includes('id="boundUid"'));assert.ok(read('desktop-app.mjs').includes("select.title=binding?"));
  assert.ok(!header.includes('id="dataStatus"'));
  assert.ok(html.match(/<footer class="status-bar"[\s\S]*?id="dataStatus"/));
  assert.ok(html.includes('<progress id="updateBar"'));

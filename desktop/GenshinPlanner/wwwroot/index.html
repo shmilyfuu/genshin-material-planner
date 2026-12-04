@@ -8,7 +8,6 @@
 <div class="app">
   <header class="app-header">
     <div class="app-identity"><span class="app-mark">◆</span><div><strong>原神养成规划</strong><span id="appVersion"></span></div></div>
-    <div class="account-binding" id="accountBinding"><strong id="boundNickname"></strong><span id="boundUid">未绑定米游社</span></div>
     <div class="header-spacer"></div>
     <div class="account-picker"><select id="accountSelect" aria-label="切换规划账号"></select></div>
     <button class="soft-btn header-icon-btn" id="syncInventoryButton" type="button"><span class="header-icon inventory-icon" aria-hidden="true"></span>同步库存</button>
@@ -41,8 +40,7 @@
   </section>
   <div class="workbench" id="workbench">
     <aside class="inventory-rail">
-      <div class="inventory-heading"><strong>背包材料</strong><span id="inventoryTarget">选择培养目标</span><button class="inventory-apply" id="applyInventoryButton" type="button" hidden>应用到手动背包</button></div>
-      <div class="inventory-mode-switch" role="group" aria-label="库存模式"><button type="button" data-inventory-mode="manual" class="active" aria-pressed="true">手动背包</button><button type="button" data-inventory-mode="synced" aria-pressed="false">同步背包</button></div>
+      <div class="inventory-heading"><strong>背包材料</strong><span id="inventoryTarget" hidden>全部培养目标</span><div class="inventory-mode-switch" role="group" aria-label="库存模式"><button type="button" data-inventory-mode="manual" class="soft-btn active" aria-pressed="true">手动背包</button><button type="button" data-inventory-mode="synced" class="soft-btn" aria-pressed="false">同步背包</button><button class="soft-btn inventory-apply" id="applyInventoryButton" type="button" hidden>应用背包</button></div></div>
       <p class="inventory-note" id="inventoryModeNote">手动库存 · 点击数量直接输入，+ 追加数量。</p>
       <div class="inventory-scroll" id="inventoryGroups"></div>
     </aside>

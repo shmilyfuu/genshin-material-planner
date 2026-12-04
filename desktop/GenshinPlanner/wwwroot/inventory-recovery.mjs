@@ -21,7 +21,7 @@ export function readInventoryObservation(response){
   return {demand,available};
 }
 export function buildRecoveryCatalog(avatars,weapons,profiles){
-  const families=new Map(),direct=new Set([202]),membership=new Map(),conflicts=new Set();
+  const families=new Map(),direct=new Set([202,104003,104013]),membership=new Map(),conflicts=new Set();
   const records=[];
   for(const [kind,rows] of [['character',avatars],['weapon',weapons]])for(const row of rows){
     const profile=profiles.get(kind+':'+idOf(row.id));

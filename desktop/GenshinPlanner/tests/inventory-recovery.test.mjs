@@ -50,3 +50,11 @@ test('武器系列识别和集中请求使用独立角色载体及对应等级�
  assert.equal(probe.length,30);assert.equal(new Set(probe.map(x=>x.avatar_id)).size,30);
  assert.ok(probe.every(x=>x.weapon.id===14525&&x.weapon.level_current===71&&x.weapon.level_target===90));
 });
+
+test('experience recovery uses high-grade material IDs independently and leaves unobserved tiers unknown',()=>{
+ const catalog=buildRecoveryCatalog([],[],new Map());
+ const observation=(rows)=>readInventoryObservation({data:{has_user_info:true,overall_consume:rows,available_material:[]}});
+ const r=recoverInventory(catalog,[observation([{id:104003,num:51118,lack_num:50833},{id:104013,num:27210,lack_num:24499}]),observation([{id:104013,num:2097,lack_num:0}])]);
+ assert.deepEqual(r.materials,[{id:104003,num:285,minimum:false},{id:104013,num:2711,minimum:false}]);
+ assert.ok(!r.materials.some(row=>[104001,104002,104011,104012].includes(row.id)));
+});

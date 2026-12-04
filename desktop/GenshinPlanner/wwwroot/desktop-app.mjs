@@ -108,7 +108,7 @@ let selectedGoalId=null,inventoryGoalId=null,selectedRosterKey=null,goalEditor=n
 let saveTimer=null,writeChain=Promise.resolve(),toastTimeout=null,storageReady=false,closing=false;
 let currentModalResolve=null;
 
-const COLUMN_MIN=[290,400];
+const COLUMN_MIN=[416,400];
 const DEFAULT_COLUMNS=[620,974];
 const RESIZER_WIDTH=6;
 let columnWidths=[...DEFAULT_COLUMNS],layoutSaveTimer=null,layoutSaveChain=Promise.resolve();
@@ -261,10 +261,9 @@ function save(){saveActivePlannerAccount(state);scheduleSave();}
 function renderAccounts(){const select=$('accountSelect');select.replaceChildren();
   for(const a of state.plannerAccounts)select.add(new Option(a.name,a.id));
   select.value=state.activeAccountId;$('deleteAccountButton').disabled=state.plannerAccounts.length<=1;
-  const binding=state.mysBinding,nickname=$('boundNickname'),uid=$('boundUid');
-  nickname.textContent=binding?.nickname||'';nickname.hidden=!binding?.nickname;
-  uid.textContent=binding?'UID '+binding.uid:'未绑定米游社';
-  $('accountBinding').title=binding?[binding.nickname,'UID '+binding.uid,binding.regionName].filter(Boolean).join(' · '):'未绑定米游社';
+  const binding=state.mysBinding;
+  select.title=binding?[binding.nickname,'UID '+binding.uid,binding.regionName].filter(Boolean).join(' · '):'未绑定米游社';
+  select.parentElement.title=select.title;
   mysPanel?.update();
 }
 function thumb(icon,name,css=''){
@@ -305,12 +304,21 @@ function selectGoal(id){
   if(selectedGoalId)document.querySelector('.result-goal[data-goal-id="'+selectedGoalId+'"]')?.scrollIntoView({block:'nearest'});
 }
 function dragGrip(){const grip=document.createElement('span');grip.className='goal-grip';grip.title='拖动调整顺序';grip.innerHTML=svg('grip');grip.setAttribute('aria-hidden','true');return grip;}
+let draggedGoalId=null,dropTarget=null;
+function clearGoalDropIndicator(){dropTarget?.classList.remove('drop-before','drop-after','drop-horizontal','drop-vertical');dropTarget=null;}
 function bindGoalDrag(card,id,horizontal=false){
-  card.draggable=true;card.ondragstart=e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',id);card.classList.add('dragging-goal');};
-  card.ondragend=()=>card.classList.remove('dragging-goal');card.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='move';};
-  card.ondrop=e=>{e.preventDefault();e.stopPropagation();const source=e.dataTransfer.getData('text/plain'),from=state.plans.findIndex(g=>g.id===source);
-    if(from<0||source===id||!state.plans.some(g=>g.id===id))return;const b=card.getBoundingClientRect();
-    const after=horizontal?e.clientX>b.left+b.width/2:e.clientY>b.top+b.height/2;
+  const afterPointer=e=>{const b=card.getBoundingClientRect();return horizontal?e.clientX>b.left+b.width/2:e.clientY>b.top+b.height/2;};
+  card.draggable=true;
+  card.ondragstart=e=>{if(e.target.closest('button,input,select')){e.preventDefault();return;}draggedGoalId=id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',id);card.classList.add('dragging-goal');};
+  card.ondragend=()=>{card.classList.remove('dragging-goal');draggedGoalId=null;clearGoalDropIndicator();};
+  card.ondragover=e=>{
+    if(!draggedGoalId||draggedGoalId===id){clearGoalDropIndicator();return;}
+    e.preventDefault();e.dataTransfer.dropEffect='move';clearGoalDropIndicator();
+    dropTarget=card;card.classList.add(horizontal?'drop-horizontal':'drop-vertical',afterPointer(e)?'drop-after':'drop-before');
+  };
+  card.ondragleave=e=>{if(dropTarget===card&&!card.contains(e.relatedTarget))clearGoalDropIndicator();};
+  card.ondrop=e=>{e.preventDefault();e.stopPropagation();const source=draggedGoalId,from=state.plans.findIndex(g=>g.id===source),after=afterPointer(e);clearGoalDropIndicator();draggedGoalId=null;
+    if(from<0||source===id||!state.plans.some(g=>g.id===id))return;
     const [goal]=state.plans.splice(from,1);state.plans.splice(state.plans.findIndex(g=>g.id===id)+(after?1:0),0,goal);renderGoals();renderResults();save();};
 }
 function goalActionButton(goal,action){
