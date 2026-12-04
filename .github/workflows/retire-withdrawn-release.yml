@@ -1,0 +1,39 @@
+name: Retire withdrawn desktop release
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/retire-withdrawn-release.yml'
+permissions:
+  contents: write
+jobs:
+  retire:
+    if: github.event.head_commit.message == 'Retire withdrawn desktop v0.6.3'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Remove withdrawn draft and original tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=desktop-v0.6.3
+          old=9a3c03899f6eb07d874b47e8f0c496ca6e34e70d
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-list -n 1 "$tag")" = "$old"
+          fi
+          if gh release view "$tag" --json isDraft,targetCommitish > release.json; then
+            test "$(jq -r .isDraft release.json)" = true
+            if ! git show-ref --verify --quiet "refs/tags/$tag"; then
+              test "$(jq -r .targetCommitish release.json)" = "$old"
+            fi
+            gh release delete "$tag" --yes
+          fi
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            git push origin ":refs/tags/$tag"
+          fi
+          test -z "$(git ls-remote --tags origin "refs/tags/$tag")"
+          echo "Withdrawn release tag retired."
