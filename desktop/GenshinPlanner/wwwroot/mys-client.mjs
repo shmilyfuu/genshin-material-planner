@@ -520,7 +520,7 @@ async function syncInventory(accountId,uid,region,progress,loadProfile){
   const catalog=buildRecoveryCatalog(avatars,weapons,profiles);
   if(!catalog.families.length)throw Error('未能识别材料系列，请刷新游戏资料后重试。');
   const observations=[],requestKeys=new Set(),probeErrors=[];
-  const experienceReport={schema:1,startedAt:new Date().toISOString(),materialIds:[...EXPERIENCE_DIAGNOSTIC_IDS],cases:[]};
+  const experienceReport={schema:2,startedAt:new Date().toISOString(),materialIds:[...EXPERIENCE_DIAGNOSTIC_IDS],cases:[]};
   let requests=0;
   const request=async items=>{
     const key=JSON.stringify(items);

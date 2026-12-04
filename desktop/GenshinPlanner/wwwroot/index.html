@@ -40,7 +40,7 @@
   </section>
   <div class="workbench" id="workbench">
     <aside class="inventory-rail">
-      <div class="inventory-heading"><strong>背包材料</strong><span id="inventoryTarget" hidden>全部培养目标</span><div class="inventory-mode-switch" role="group" aria-label="库存模式"><button type="button" data-inventory-mode="manual" class="soft-btn active" aria-pressed="true">手动背包</button><button type="button" data-inventory-mode="synced" class="soft-btn" aria-pressed="false">同步背包</button><button class="soft-btn inventory-apply" id="applyInventoryButton" type="button" hidden>应用背包</button></div></div>
+      <div class="inventory-heading"><strong>背包材料</strong><span id="inventoryTarget" hidden>全部培养目标</span><div class="inventory-mode-switch" role="group" aria-label="库存模式"><button type="button" data-inventory-mode="manual" class="active" aria-pressed="true">手动背包</button><button type="button" data-inventory-mode="synced" aria-pressed="false">同步背包</button></div><button class="soft-btn inventory-apply" id="applyInventoryButton" type="button">应用背包</button></div>
       <p class="inventory-note" id="inventoryModeNote">手动库存 · 点击数量直接输入，+ 追加数量。</p>
       <div class="inventory-scroll" id="inventoryGroups"></div>
     </aside>
@@ -86,7 +86,7 @@
         <div class="roster-foot"><span id="rosterCount">—</span><span>培养中 → 已有角色／武器 → 新到旧</span></div>
       </section>
     </main>
-<section class="goal-config-panel"><h2 id="goalModalTitle">选择角色或武器</h2><div id="goalModalBody"></div><div class="modal-actions"><button id="goalAddCopy" type="button" hidden>添加同名武器</button><button id="goalRemoveCopy" class="danger-btn" type="button" hidden>移除武器</button><button id="goalDelete" class="danger-btn" type="button">删除目标</button><span class="modal-spacer"></span><button id="goalCancel" type="button">取消</button><button id="goalSave" class="primary-btn" type="button">保存</button></div></section></div></div></div>
+<section class="goal-config-panel"><h2 id="goalModalTitle">选择角色或武器</h2><div id="goalModalBody"></div><div class="goal-editor-tools modal-actions"><button id="goalAddCopy" type="button" hidden>添加武器</button><button id="goalRemoveCopy" class="danger-btn" type="button" hidden>移除武器</button><button id="goalDelete" class="danger-btn" type="button" hidden>删除目标</button></div><div class="modal-actions goal-editor-footer"><button id="goalCancel" type="button" disabled>取消</button><button id="goalSave" class="primary-btn" type="button" disabled>保存</button></div></section></div></div></div>
 <div class="modal-backdrop" id="mysModal" hidden>
   <div class="modal mys-modal" role="dialog" aria-modal="true" aria-labelledby="mysTitle">
     <h2 id="mysTitle">米游社账号与绑定</h2><p id="mysCurrentBinding"></p>
