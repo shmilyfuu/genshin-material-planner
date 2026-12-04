@@ -11,12 +11,46 @@ export function experienceSegments(range){
 }
 export function characterExperience(entries,inventory){
   const need=entries.flatMap(({plan})=>plan?.enabled===false||plan?.completed||!plan?.source?.selectedCharacterId?[]:experienceSegments(plan.config?.charLevel)).sort((a,b)=>b-a);
-  const total=need.reduce((a,b)=>a+b,0),remaining=[...need],used=[0,0,0],stock=EXPERIENCE_BOOKS.map(b=>Math.max(0,Math.floor(safeEval(inventory?.[b.id]))));
-  for(let k=2;k>=0;k--){const unit=EXPERIENCE_BOOKS[k].units;
-    for(let i=0;i<remaining.length;i++){const count=Math.min(stock[k],Math.floor(remaining[i]/unit));stock[k]-=count;used[k]+=count;remaining[i]-=count*unit;}}
-  for(let k=0;k<3;k++){const unit=EXPERIENCE_BOOKS[k].units;
-    const indices=remaining.map((v,i)=>i).filter(i=>remaining[i]>0).sort((i,j)=>remaining[j]-remaining[i]);
-    for(const i of indices){if(!stock[k])break;const count=Math.min(stock[k],Math.ceil(remaining[i]/unit));stock[k]-=count;used[k]+=count;remaining[i]=Math.max(0,remaining[i]-count*unit);}}
-  const lack=remaining.reduce((a,b)=>a+b,0),usedUnits=used.reduce((sum,n,i)=>sum+n*EXPERIENCE_BOOKS[i].units,0);
-  return {total,covered:total-lack,lack,used,mora:(usedUnits+lack)*200};
+  const total=need.reduce((a,b)=>a+b,0),remaining=[...need];
+  const stock=EXPERIENCE_BOOKS.map(b=>Math.max(0,Math.floor(safeEval(inventory?.[b.id]))));
+  const allocation=need.map(()=>[0,0,0]),unit=EXPERIENCE_BOOKS.map(b=>b.units);
+  // Higher denominations have priority over smaller ones; allocate complete
+  // books first, then assign spare books to the largest residual cap segments.
+  // Reserving these segments before using smaller books avoids lost coverage.
+  for(let k=2;k>=0;k--){
+    for(let i=0;i<remaining.length;i++){
+      const count=Math.min(stock[k],Math.floor(remaining[i]/unit[k]));
+      stock[k]-=count;allocation[i][k]+=count;remaining[i]-=count*unit[k];
+    }
+    const indices=remaining.map((_,i)=>i).filter(i=>remaining[i]>0).sort((i,j)=>remaining[j]-remaining[i]);
+    for(const i of indices){
+      if(!stock[k])break;
+      stock[k]--;allocation[i][k]++;remaining[i]=Math.max(0,remaining[i]-unit[k]);
+    }
+  }
+  // Replace overflow with unused smaller books whenever the same segment can
+  // be fully satisfied at a lower experience (and Mora) cost.
+  for(let i=0;i<need.length;i++){
+    const a=allocation[i];let supplied=a.reduce((sum,n,k)=>sum+n*unit[k],0);
+    for(let k=2;k>0;k--){
+      while(a[k]>0&&supplied>need[i]){
+        const gap=Math.max(0,need[i]-(supplied-unit[k]));
+        let best=null;
+        const maxMedium=k===2?Math.min(stock[1],Math.floor((unit[k]-1)/unit[1])):0;
+        for(let medium=0;medium<=maxMedium;medium++){
+          const small=Math.max(0,gap-medium*unit[1]),cost=small+medium*unit[1];
+          if(small>stock[0]||cost>=unit[k])continue;
+          if(!best||cost<best.cost||(cost===best.cost&&medium>best.medium))best={small,medium,cost};
+        }
+        if(!best)break;
+        a[k]--;stock[k]++;a[0]+=best.small;stock[0]-=best.small;
+        if(k===2){a[1]+=best.medium;stock[1]-=best.medium;}
+        supplied+=best.cost-unit[k];
+      }
+    }
+  }
+  const used=[0,0,0];for(const a of allocation)for(let k=0;k<3;k++)used[k]+=a[k];
+  const covered=allocation.reduce((sum,a,i)=>sum+Math.min(need[i],a.reduce((n,count,k)=>n+count*unit[k],0)),0);
+  const lack=total-covered,usedUnits=used.reduce((sum,n,k)=>sum+n*unit[k],0);
+  return {total,covered,lack,used,mora:(usedUnits+lack)*200};
 }
