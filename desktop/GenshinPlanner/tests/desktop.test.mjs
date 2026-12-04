@@ -24,7 +24,7 @@ test('桌面窗口使用可调整两栏、顶部培养区、日历和培养目�
   assert.ok(js.includes("bridge('ui.layout.save'"));
   assert.ok(js.includes("className='result-quantity "));
   assert.ok(html.includes('id="addGoalButton"'));
-  assert.ok(js.includes("className='material-arrows'"));
+  assert.ok(js.includes("className='material-add-button'"));assert.ok(!js.includes("className='material-arrows'"));
   assert.ok(html.includes('id="goalModal"'));
   assert.ok(html.includes('id="activeGoals"'));
   assert.ok(html.includes('id="calendarDays"'));

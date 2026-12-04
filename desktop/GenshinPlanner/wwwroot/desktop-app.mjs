@@ -7,7 +7,7 @@ import {
   detectMergeRules, itemIconUrl
 } from './hakushin.mjs';
 import {calculateMultiPlan, collectInventoryCatalog, migrateLegacyInventory, materialContributions, materialDisplayRows, materialPresentation, formatMaterialQuantity} from './multi-planner.mjs';
-import {initializePlanner,makeGoal,makeWeaponInstance,characterGoal,weaponGoal,weaponInstance,goalKind,goalObjectId,activeGoals,visibleRoster,setLink,removeWeaponInstance,weaponOrdinal,newId} from './planner-model.mjs';
+import {initializePlanner,makeGoal,makeWeaponInstance,characterGoal,weaponGoal,weaponInstance,goalKind,goalObjectId,activeGoals,visibleRoster,setLink,removeWeaponInstance,weaponOrdinal,newId,setGoalRangeValue} from './planner-model.mjs';
 import {importGOOD,validateGOOD} from './good-import.mjs';
 import {calendarForEntries} from './calendar-days.mjs';
 import {createRosterFilter,toggleRosterFilter,matchesRosterFilter} from './roster-filters.mjs';
@@ -312,26 +312,38 @@ function bindGoalDrag(card,id,horizontal=false){
     const after=horizontal?e.clientX>b.left+b.width/2:e.clientY>b.top+b.height/2;
     const [goal]=state.plans.splice(from,1);state.plans.splice(state.plans.findIndex(g=>g.id===id)+(after?1:0),0,goal);renderGoals();renderResults();save();};
 }
+function goalActionButton(goal,action){
+  const button=document.createElement('button');button.type='button';button.className='goal-toggle goal-action';
+  if(action==='complete'){
+    button.innerHTML='<img alt="" src="icons/'+(goal.completed?'goal-completed':'goal-incomplete')+'.svg">';
+    button.title=goal.completed?'恢复培养':'养成结束';button.setAttribute('aria-pressed',String(goal.completed===true));
+    button.onclick=e=>{e.stopPropagation();goal.completed=!goal.completed;renderAll();save();};
+  }else{
+    button.innerHTML='<img alt="" src="icons/goal-delete.svg">';button.title='删除培养目标';
+    button.onclick=e=>{e.stopPropagation();void deleteGoal(goal);};
+  }
+  button.setAttribute('aria-label',button.title);return button;
+}
 function renderGoals(){
   const root=$('activeGoals');root.replaceChildren();
-  const pending=state.plans.filter(g=>!g.completed&&goalObjectId(g));
-  $('activeGoalsHeading').title=`${pending.filter(g=>g.enabled!==false).length} 项培养中 · 单击选择 · 提升按钮编辑 · 暂停后不计入缺口`;
+  const pending=state.plans.filter(g=>goalObjectId(g));
+  $('activeGoalsHeading').title=`${pending.filter(g=>g.enabled!==false&&!g.completed).length} 项培养中 · 单击选择 · 完成或暂停后停止计算`;
   if(!pending.length){root.innerHTML='<span class="empty-strip">点击添加培养，选择角色或武器。</span>';return;}
   for(const goal of pending){
     const kind=goalKind(goal),row=kind==='character'?charRow(goalObjectId(goal)):weaponRow(goalObjectId(goal));
-    const card=document.createElement('div');card.className='goal-card'+(selectedGoalId===goal.id?' selected':'')+(goal.enabled===false?' paused':'');
+    const card=document.createElement('div');card.className='goal-card'+(selectedGoalId===goal.id?' selected':'')+(goal.completed?' completed':goal.enabled===false?' paused':'');
     card.tabIndex=0;card.dataset.goalId=goal.id;card.setAttribute('role','button');card.setAttribute('aria-label',objName(goal)+'，单击选择');
     const artwork=thumb(row?.icon,objName(goal),'goal-art');
     if(row?.rarity)artwork.dataset.rank=String(row.rarity);
     const obj=weaponInstance(state,goal.weaponInstanceId);
     const detail=kind==='weapon'&&obj?`Lv.${obj.level} · R${obj.refinement}${obj.location?' · '+obj.location:''}`:'';
-    card.title=[objName(goal),detail,goal.enabled===false?'已暂停':''].filter(Boolean).join(' · ');
+    card.title=[objName(goal),detail,goal.completed?'养成结束':goal.enabled===false?'已暂停':''].filter(Boolean).join(' · ');
     card.append(dragGrip(),artwork);
     const toggle=document.createElement('button');toggle.type='button';toggle.className='goal-toggle';
     toggle.innerHTML=svg(goal.enabled===false?'play':'pause');
     toggle.title=goal.enabled===false?'恢复计算':'暂停计算';toggle.setAttribute('aria-label',toggle.title);
     toggle.onclick=e=>{e.stopPropagation();goal.enabled=goal.enabled===false;renderAll();save();};card.append(toggle);
-    card.append(editButton(()=>openEditor(goal),'goal-toggle goal-settings'));
+    toggle.disabled=goal.completed===true;card.append(goalActionButton(goal,'complete'),goalActionButton(goal,'delete'));
     bindCard(card,()=>selectGoal(goal.id),()=>openEditor(goal));bindGoalDrag(card,goal.id,true);root.append(card);
   }
 }
@@ -474,11 +486,8 @@ function levelRows(kind,goal,body){
     const line=document.createElement('div');line.className='goal-level-field';const label=document.createElement('span');label.textContent='角色等级';line.append(label);
     for(let side=0;side<2;side++){if(side===1)line.append(Object.assign(document.createElement('span'),{textContent:'→',className:'goal-level-arrow'}));
       const input=document.createElement('input');input.type='number';input.step='1';input.min='1';input.max='90';input.value=cfg.charLevel[side];input.setAttribute('aria-label',side?'目标角色等级':'当前角色等级');input.dataset.levelSide=String(side);
-      input.onchange=()=>{let v=Math.max(1,Math.min(90,Math.trunc(Number(input.value)||1)));cfg.charLevel[side]=v;
-        if(side===0&&v>cfg.charLevel[1])cfg.charLevel[1]=v;if(side===1&&v<cfg.charLevel[0])cfg.charLevel[0]=v;
-        for(let i=0;i<2;i++){const lv=cfg.charLevel[i];while(cfg.charAsc[i]>0&&lv<ASC_MIN[cfg.charAsc[i]])cfg.charAsc[i]--;while(cfg.charAsc[i]<6&&lv>ASC_MAX[cfg.charAsc[i]])cfg.charAsc[i]++;
-          body.querySelector('[data-level-side="'+i+'"]').value=lv;const select=body.querySelector('[data-asc-side="'+i+'"]');if(select)select.value=cfg.charAsc[i];}
-        if(cfg.charAsc[0]>cfg.charAsc[1]){cfg.charAsc[1]=cfg.charAsc[0];body.querySelector('[data-asc-side="1"]').value=cfg.charAsc[1];}
+      input.onchange=()=>{setGoalRangeValue(cfg,'charLevel',side,Number(input.value),90);
+        for(let i=0;i<2;i++){body.querySelector('[data-level-side="'+i+'"]').value=cfg.charLevel[i];const select=body.querySelector('[data-asc-side="'+i+'"]');if(select)select.value=cfg.charAsc[i];}
       };line.append(input);
     }body.append(line);
   }
@@ -497,15 +506,8 @@ function levelRows(kind,goal,body){
     };
     const current=makeSelect(pair[0],'current'),target=makeSelect(pair[1],'target');
     if(key==='charAsc'){current.dataset.ascSide='0';target.dataset.ascSide='1';}
-    const syncLevel=()=>{if(key!=='charAsc')return;for(let i=0;i<2;i++){goal.config.charLevel[i]=Math.max(ASC_MIN[pair[i]],Math.min(ASC_MAX[pair[i]],goal.config.charLevel[i]));body.querySelector('[data-level-side="'+i+'"]').value=goal.config.charLevel[i];}};
-    current.onchange=()=>{
-      pair[0]=Number(current.value);
-      if(pair[1]<pair[0]){pair[1]=pair[0];target.value=String(pair[1]);}syncLevel();
-    };
-    target.onchange=()=>{
-      pair[1]=Number(target.value);
-      if(pair[0]>pair[1]){pair[0]=pair[1];current.value=String(pair[0]);}syncLevel();
-    };
+    const change=(side,value)=>{setGoalRangeValue(goal.config,key,side,Number(value),max);current.value=String(pair[0]);target.value=String(pair[1]);if(key==='charAsc'&&goal.config.charLevel)for(let i=0;i<2;i++)body.querySelector('[data-level-side="'+i+'"]').value=goal.config.charLevel[i];};
+    current.onchange=()=>change(0,current.value);target.onchange=()=>change(1,target.value);
     const arrow=document.createElement('span');arrow.className='goal-level-arrow';arrow.textContent='→';
     row.append(caption,current,arrow,target);
     body.append(row);
@@ -624,14 +626,15 @@ async function saveEditor(){
   if(addingGoals)resetGoalEditor();else closeEditor();
   renderAll();save();await reloadAllProfiles();
 }
-async function deleteEditor(){
-  const g=goalEditor?.goal;if(!g)return;
+async function deleteEditor(){if(goalEditor?.goal)await deleteGoal(goalEditor.goal);}
+async function deleteGoal(g){
+  const account=state.activeAccountId;
   const accepted=await modal({title:'删除培养目标',description:`删除 ${objName(g)} 的培养设置；已有角色和武器仍保留。`,requiresText:false,confirm:'删除'});
-  if(accepted===null)return;
+  if(accepted===null||state.activeAccountId!==account)return;
   state.plans=state.plans.filter(p=>p.id!==g.id);
   // Keep the physical weapon instance available for future planning and character links.
   if(selectedGoalId===g.id)selectedGoalId=null;if(inventoryGoalId===g.id)inventoryGoalId=null;
-  if(addingGoals)resetGoalEditor();else closeEditor();renderAll();save();
+  if(goalEditor?.goal?.id===g.id){if(addingGoals)resetGoalEditor();else closeEditor();}renderAll();save();
 }
 async function removeEditorWeapon(){
   const editor=goalEditor,instance=editor?.instance;if(!instance)return;
@@ -726,13 +729,11 @@ function materialRow(item){
   const icon=document.createElement('img');icon.loading='lazy';icon.alt='';icon.src=itemIconUrl(item.id);icon.onerror=()=>icon.remove();image.append(icon);
   image.title=item.name;image.setAttribute('aria-label',item.name);
   const controls=document.createElement('span');controls.className='material-number';
-  const arrows=document.createElement('div');arrows.className='material-arrows';
   const synced=state.inventoryMode==='synced',inventory=activeMaterialInventory(state);
   const input=document.createElement('input');input.type='text';input.inputMode='numeric';input.value=inventory[item.id]??'';input.placeholder=synced?'—':'0';
   input.setAttribute('aria-label',item.name+'背包数量');
   input.readOnly=synced;
   if(String(item.id)==='202'){
-    if(!synced)input.addEventListener('focus',()=>{input.value=state.materialInventory[item.id]??'';input.select();});
     input.addEventListener('blur',()=>refreshMoraInput(input,item.id));refreshMoraInput(input,item.id);
   }
   if(synced){
@@ -748,14 +749,13 @@ function materialRow(item){
   if(synced&&state.syncedInventoryMinimum?.[item.id]){input.title='米游社探测下限：实际库存可能更多';input.classList.add('inventory-minimum');}
   if(!synced){
     row.classList.add('manual-material-row');
-    const step=delta=>{input.value=String(Math.min(Number.MAX_SAFE_INTEGER,Math.max(0,safeEval(state.materialInventory[item.id])+delta)));updateMaterialCount(item.id,input.value);if(document.activeElement!==input)refreshMoraInput(input,item.id);};
-    for(const [delta,text] of [[1,'▲'],[-1,'▼']]){const button=document.createElement('button');button.type='button';button.textContent=text;
-      button.title=delta>0?'增加 1':'减少 1';button.onclick=()=>step(delta);arrows.append(button);}
+    input.addEventListener('focus',()=>{if(String(item.id)==='202')input.value=state.materialInventory[item.id]??'';input.select();});
+    input.addEventListener('click',()=>input.select());
     input.oninput=()=>updateMaterialCount(item.id,input.value);
     const add=document.createElement('button');add.type='button';add.className='material-add-button';add.innerHTML=svg('plus');
     add.title='追加数量';add.setAttribute('aria-label',item.name+'追加数量');add.setAttribute('aria-controls','materialAddPopover');add.setAttribute('aria-expanded','false');
     add.onclick=()=>openMaterialAdd(item,add,input);
-    controls.append(arrows,add);
+    controls.append(add);
   }
   controls.prepend(input);row.append(image,controls);return row;
 }
@@ -770,7 +770,7 @@ function renderInventory(){
   }
   $('inventoryModeNote').textContent=synced
     ?(Object.keys(state.syncedMaterialInventory).length?'米游社库存 · 虚线表示下限，未知库存按 0 估算缺口。':'尚未同步材料，请通过米游社同步。')
-    :'手动库存 · 上下箭头微调，+ 追加数量。';
+    :'手动库存 · 点击数量直接输入，+ 追加数量。';
   const apply=$('applyInventoryButton');apply.hidden=!synced;
   apply.disabled=!Object.keys(state.syncedMaterialInventory).some(id=>state.syncedInventoryMinimum[id]!==true);
   const holder=$('inventoryGroups');holder.replaceChildren();
@@ -805,10 +805,26 @@ async function confirmInventoryApplication(){
   }catch(e){toast(e.message);}
 }
 let summaryOnlyShort=false,summaryCollapsed=false;
+function inlineGoalField(goal,key,label){
+  const field=document.createElement('span');field.className='inline-goal-field';field.append(document.createTextNode(label+' '));
+  const max=key==='weapAsc'?weaponMaxAscension(weaponRow(goalObjectId(goal))?.rarity):key==='charAsc'?6:key==='charLevel'?90:9;
+  const range=goal.config[key]||(key==='charLevel'?[ASC_MIN[goal.config.charAsc[0]],ASC_MAX[goal.config.charAsc[1]]]:[0,0]);
+  for(let side=0;side<2;side++){
+    if(side)field.append(document.createTextNode(' → '));
+    const control=document.createElement(key==='charLevel'?'input':'select');control.className='inline-goal-value';control.draggable=false;
+    control.setAttribute('aria-label',label+(side?'目标':'当前'));
+    if(key==='charLevel'){control.type='number';control.min='1';control.max='90';control.step='1';control.value=String(range[side]);control.addEventListener('focus',()=>control.select());control.addEventListener('click',()=>control.select());control.addEventListener('keydown',e=>{if(e.key==='Enter')control.blur();});if(!goal.config.charLevel)control.title='确认实际角色等级';}
+    else{for(let n=0;n<=max;n++)control.add(new Option(key==='weapAsc'?CHAR_LEVEL_LABELS[n]:String(key==='charAsc'?n:n+1),String(n)));control.value=String(range[side]);}
+    control.addEventListener('pointerdown',e=>e.stopPropagation());
+    control.onchange=()=>{if(!control.value.trim()){control.value=String(range[side]);return;}setGoalRangeValue(goal.config,key,side,Number(control.value),max);renderResults();renderCalendar();save();};
+    field.append(control);
+  }
+  return field;
+}
 function renderResults(){
-  const pending=entries().filter(e=>!e.plan.completed&&goalObjectId(e.plan)),all=pending.filter(e=>e.plan.enabled!==false);
+  const pending=entries().filter(e=>goalObjectId(e.plan)),all=pending.filter(e=>!e.plan.completed&&e.plan.enabled!==false);
   const inv=activeMaterialInventory(state),total=calculateMultiPlan(all,inv),holder=$('resultContent'),scroll=holder.scrollTop;holder.replaceChildren();
-  $('resultTitle').textContent='材料缺口';$('resultSummary').textContent=all.length+' 项培养中 · '+(pending.length-all.length)+' 项暂停';
+  $('resultTitle').textContent='材料缺口';$('resultSummary').textContent=all.length+' 项培养中 · '+pending.filter(e=>!e.plan.completed&&e.plan.enabled===false).length+' 项暂停 · '+pending.filter(e=>e.plan.completed).length+' 项完成';
   const global=new Map(total.groups.flatMap(g=>g.rows).map(r=>[String(r.id),r])),sources=materialContributions(all,state);
   const order=new Map();let sequence=0;const catalog=collectInventoryCatalog(pending);
   for(const [key] of categories)for(const group of catalog[key])for(const row of group.rows)order.set(String(row.id),sequence++);
@@ -850,21 +866,19 @@ function renderResults(){
   if(!summaryCollapsed)materials(summary,total);holder.append(summary);
   for(const entry of pending){
     const goal=entry.plan,kind=goalKind(goal),row=kind==='character'?charRow(goalObjectId(goal)):weaponRow(goalObjectId(goal));
-    const card=document.createElement('section');card.className='result-goal'+(goal.enabled===false?' paused':'')+(selectedGoalId===goal.id?' selected':'');card.dataset.goalId=goal.id;
-    const head=document.createElement('header');head.className='result-goal-heading';head.append(dragGrip(),Object.assign(document.createElement('h3'),{textContent:objName(goal)}),editButton(()=>openEditor(goal),'result-edit'));
-    const toggle=document.createElement('button');toggle.type='button';toggle.className='result-toggle';toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(goal.enabled!==false));toggle.title=goal.enabled===false?'恢复计算':'暂停计算';toggle.setAttribute('aria-label',toggle.title);toggle.onclick=()=>{goal.enabled=goal.enabled===false;renderAll();save();};head.append(toggle);card.append(head);
+    const card=document.createElement('section');card.className='result-goal'+(goal.completed?' completed':goal.enabled===false?' paused':'')+(selectedGoalId===goal.id?' selected':'');card.dataset.goalId=goal.id;
+    const head=document.createElement('header');head.className='result-goal-heading';head.append(dragGrip(),Object.assign(document.createElement('h3'),{textContent:objName(goal)}));
+    const toggle=document.createElement('button');toggle.type='button';toggle.className='result-toggle';toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(goal.enabled!==false));toggle.title=goal.enabled===false?'恢复计算':'暂停计算';toggle.setAttribute('aria-label',toggle.title);toggle.onclick=()=>{goal.enabled=goal.enabled===false;renderAll();save();};toggle.disabled=goal.completed===true;head.append(toggle,goalActionButton(goal,'complete'),goalActionButton(goal,'delete'));card.append(head);
     const intro=document.createElement('div');intro.className='result-goal-intro';const art=thumb(row?.icon,objName(goal),'goal-art');art.dataset.rank=String(row?.rarity||0);intro.append(art);
-    const labels=document.createElement('div');labels.className='result-levels';const cfg=goal.config,asc=kind==='character'?cfg.charAsc:cfg.weapAsc;
+    const labels=document.createElement('div');labels.className='result-levels';
     const levelLine=document.createElement('div');levelLine.className='result-level-line';
-    const addField=(line,name,value)=>line.append(Object.assign(document.createElement('span'),{textContent:name+' '+value}));
     if(kind==='character'){
-      addField(levelLine,'角色等级',cfg.charLevel?cfg.charLevel.map(n=>'Lv.'+n).join(' → '):'待确认');
-      addField(levelLine,'突破',asc.map(i=>i+' 阶').join(' → '));labels.append(levelLine);
+      levelLine.append(inlineGoalField(goal,'charLevel','角色等级'),inlineGoalField(goal,'charAsc','突破'));labels.append(levelLine);
       const talentLine=document.createElement('div');talentLine.className='result-level-line';
-      for(const [name,key] of [['普通攻击','talentA'],['元素战技','talentE'],['元素爆发','talentQ']])addField(talentLine,name,cfg[key].map(i=>i+1).join(' → '));
+      for(const [name,key] of [['普通攻击','talentA'],['元素战技','talentE'],['元素爆发','talentQ']])talentLine.append(inlineGoalField(goal,key,name));
       labels.append(talentLine);
-    }else{addField(levelLine,'武器突破',asc.map(i=>CHAR_LEVEL_LABELS[i]).join(' → '));labels.append(levelLine);}
-    intro.append(labels);card.append(intro);materials(card,calculateMultiPlan([{...entry,plan:{...goal,enabled:true}}],inv),true);bindGoalDrag(card,goal.id);holder.append(card);
+    }else{levelLine.append(inlineGoalField(goal,'weapAsc','武器突破'));labels.append(levelLine);}
+    intro.append(labels);card.append(intro);if(goal.completed){const status=document.createElement('div');status.className='completed-note';status.textContent='养成结束';card.append(status);}else materials(card,calculateMultiPlan([{...entry,plan:{...goal,enabled:true}}],inv),true);bindGoalDrag(card,goal.id);holder.append(card);
   }
   holder.scrollTop=scroll;
 }

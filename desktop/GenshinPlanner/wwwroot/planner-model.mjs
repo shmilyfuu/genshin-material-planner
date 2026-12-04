@@ -1,3 +1,4 @@
+import {ASC_MIN,ASC_MAX} from './character-exp.mjs';
 import {cloneDefaultState,weaponMaxAscension} from './core.mjs';
 
 export const goalKind = goal => goal?.kind || (goal?.source?.selectedCharacterId ? 'character' : 'weapon');
@@ -146,3 +147,15 @@ export function visibleRoster(state,tab,characters,weapons,sortByNewest){
     ||String(a.instance?.id||'').localeCompare(String(b.instance?.id||'')));
 }
 function aR(g){return g && g.completed!==true;}
+
+export function setGoalRangeValue(config,key,side,value,max){
+  if(!Number.isFinite(value)||![0,1].includes(side))return;
+  if(key==='charLevel'&&!config.charLevel)config.charLevel=[ASC_MIN[config.charAsc[0]],ASC_MAX[config.charAsc[1]]];
+  const pair=config[key];if(!pair)return;
+  pair[side]=Math.max(key==='charLevel'?1:0,Math.min(max,Math.trunc(value)));
+  if(pair[0]>pair[1])pair[1-side]=pair[side];
+  if(key==='charLevel'){
+    for(let i=0;i<2;i++){const lv=pair[i];while(config.charAsc[i]>0&&lv<ASC_MIN[config.charAsc[i]])config.charAsc[i]--;while(config.charAsc[i]<6&&lv>ASC_MAX[config.charAsc[i]])config.charAsc[i]++;}
+    if(config.charAsc[0]>config.charAsc[1])config.charAsc[1]=config.charAsc[0];
+  }else if(key==='charAsc'&&config.charLevel){for(let i=0;i<2;i++)config.charLevel[i]=Math.max(ASC_MIN[pair[i]],Math.min(ASC_MAX[pair[i]],config.charLevel[i]));}
+}

@@ -60,10 +60,10 @@ test('卡片名称居中、前瞻星号独立定位，编号与角标中心对�
  assert.ok(app.includes('applyInventoryToManual(state)'));
 });
 
-test('账号信息紧跟下拉框，状态栏位于工作区底部，更新进度使用宿主消息',()=>{
+test('账号选择位于同步按钮前，状态栏位于工作区底部，更新进度使用宿主消息',()=>{
  const html=read('index.html'),app=read('desktop-app.mjs');
  const header=html.match(/<header class="app-header">[\s\S]*?<\/header>/)[0];
- assert.ok(header.indexOf('id="accountSelect"')<header.indexOf('id="boundNickname"'));
+ assert.ok(header.indexOf('class="header-spacer"')<header.indexOf('id="accountSelect"'));assert.ok(header.indexOf('id="accountSelect"')<header.indexOf('id="syncInventoryButton"'));
  assert.ok(header.indexOf('id="boundUid"')<header.indexOf('class="header-spacer"'));
  assert.ok(!header.includes('id="dataStatus"'));
  assert.ok(html.match(/<footer class="status-bar"[\s\S]*?id="dataStatus"/));
@@ -91,7 +91,7 @@ test('日历和培养条共享36px图标高度、10px区域间距及56px区域�
  assert.ok(css.match(/\.goal-toggle\{width:24px;height:24px/));
  const render=app.slice(app.indexOf('function renderGoals(){'),app.indexOf('function typeIcon('));
  assert.ok(!render.includes('goal-description'));assert.ok(!render.includes('goal-paused'));
- assert.ok(render.includes('card.append(dragGrip(),artwork)'));assert.ok(render.includes('card.append(toggle)'));assert.ok(render.includes('card.append(editButton('));assert.ok(render.includes('card.title='));
+ assert.ok(render.includes('card.append(dragGrip(),artwork)'));assert.ok(render.includes('card.append(toggle)'));assert.ok(render.includes("card.append(goalActionButton(goal,'complete'),goalActionButton(goal,'delete'))"));assert.ok(render.includes('card.title='));
  assert.ok(app.includes("strip.addEventListener('wheel'"));
 });
 test('顶部图标使用原始透明度与按钮文字颜色，无投影',()=>{

@@ -8,9 +8,9 @@
 <div class="app">
   <header class="app-header">
     <div class="app-identity"><span class="app-mark">◆</span><div><strong>原神养成规划</strong><span id="appVersion"></span></div></div>
-    <div class="account-picker"><select id="accountSelect" aria-label="切换规划账号"></select></div>
     <div class="account-binding" id="accountBinding"><strong id="boundNickname"></strong><span id="boundUid">未绑定米游社</span></div>
     <div class="header-spacer"></div>
+    <div class="account-picker"><select id="accountSelect" aria-label="切换规划账号"></select></div>
     <button class="soft-btn header-icon-btn" id="syncInventoryButton" type="button"><span class="header-icon inventory-icon" aria-hidden="true"></span>同步库存</button>
     <div class="settings-wrap" id="settingsWrap">
       <button class="soft-btn header-icon-btn" id="settingsButton" type="button" aria-expanded="false" aria-controls="settingsMenu"><span class="header-icon settings-icon" aria-hidden="true"></span>设置</button>
@@ -37,14 +37,13 @@
   </section>
   <section class="active-goals-strip" aria-label="正在培养">
     <div class="strip-heading" id="activeGoalsHeading"><strong>正在培养</strong></div>
-    <div class="active-goal-list" id="activeGoals" tabindex="0" aria-label="正在培养的角色与武器"></div><button class="soft-btn header-icon-btn" id="addGoalButton" type="button">＋ 添加培养</button>
+    <div class="active-goal-list" id="activeGoals" tabindex="0" aria-label="正在培养的角色与武器"></div><button class="soft-btn header-icon-btn" id="addGoalButton" type="button"><img class="game-button-icon" src="icons/goal-add.svg" alt="">添加培养</button>
   </section>
   <div class="workbench" id="workbench">
     <aside class="inventory-rail">
-      <div class="inventory-heading"><strong>背包材料</strong><span id="inventoryTarget">选择培养目标</span></div>
+      <div class="inventory-heading"><strong>背包材料</strong><span id="inventoryTarget">选择培养目标</span><button class="inventory-apply" id="applyInventoryButton" type="button" hidden>应用到手动背包</button></div>
       <div class="inventory-mode-switch" role="group" aria-label="库存模式"><button type="button" data-inventory-mode="manual" class="active" aria-pressed="true">手动背包</button><button type="button" data-inventory-mode="synced" aria-pressed="false">同步背包</button></div>
-      <button class="inventory-apply" id="applyInventoryButton" type="button" hidden>应用到手动背包</button>
-      <p class="inventory-note" id="inventoryModeNote">手动库存 · 输入框左侧可增加或减少 1。</p>
+      <p class="inventory-note" id="inventoryModeNote">手动库存 · 点击数量直接输入，+ 追加数量。</p>
       <div class="inventory-scroll" id="inventoryGroups"></div>
     </aside>
     <div class="column-resizer" data-divider="0" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整背包与材料缺口列宽"></div>
@@ -70,7 +69,7 @@
     <div class="modal-actions"><button id="modalCancel" type="button">取消</button><button id="modalConfirm" class="primary-btn" type="button">确认</button></div>
   </div>
 </div>
-<div class="modal-backdrop" id="goalModal" hidden><div class="modal goal-modal" role="dialog" aria-modal="true" aria-labelledby="goalWindowTitle"><header class="goal-window-header"><h2 id="goalWindowTitle">培养目标</h2><button type="button" class="soft-btn header-icon-btn" id="goalWindowClose">关闭</button></header><div class="goal-window-grid">    <main class="editor">
+<div class="modal-backdrop" id="goalModal" hidden><div class="modal goal-modal" role="dialog" aria-modal="true" aria-labelledby="goalWindowTitle"><header class="goal-window-header"><h2 id="goalWindowTitle">培养目标</h2><button type="button" class="goal-window-close" id="goalWindowClose" aria-label="关闭" title="关闭"><img src="icons/goal-close.svg" alt=""></button></header><div class="goal-window-grid">    <main class="editor">
       <section class="chooser-panel">
         <div class="tabs" role="tablist" aria-label="培养对象">
           <button type="button" class="tab active" role="tab" data-tab="character" aria-selected="true" aria-label="角色" title="角色"><span class="tab-icon character-tab-icon" aria-hidden="true"></span></button>

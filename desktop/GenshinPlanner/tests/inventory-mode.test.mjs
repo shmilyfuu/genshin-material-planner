@@ -107,6 +107,6 @@ test('追加浮层采用原生表单确认、独立定位及手动库存范围',
  assert.match(js,/function renderInventory\(\)\s*\{\s*closeMaterialAdd\(\);/);
  assert.ok(js.includes("if(locked)closeMaterialAdd();"));
  assert.ok(js.includes("event.key==='Escape'&&materialAddContext"));
- assert.ok(css.includes(".material-row.manual-material-row{grid-template-columns:30px minmax(0,1fr) 116px}"));
+ assert.match(css,/\.material-row \.material-number\{[^}]*display:flex/);
  assert.ok(css.includes(".material-add-popover{position:fixed"));
 });
