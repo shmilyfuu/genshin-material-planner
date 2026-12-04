@@ -91,7 +91,7 @@ test('紧凑日历和培养条共享29px内容高度、10px区域间距及49px�
  assert.ok(css.match(/\.goal-toggle\{width:24px;height:24px/));
  const render=app.slice(app.indexOf('function renderGoals(){'),app.indexOf('function typeIcon('));
  assert.ok(!render.includes('goal-description'));assert.ok(!render.includes('goal-paused'));
- assert.ok(render.includes('card.append(artwork)'));assert.ok(render.includes('card.append(toggle)'));assert.ok(render.includes('card.append(editButton('));assert.ok(render.includes('card.title='));
+ assert.ok(render.includes('card.append(artwork,dragGrip())'));assert.ok(render.includes('card.append(toggle)'));assert.ok(render.includes('card.append(editButton('));assert.ok(render.includes('card.title='));
  assert.ok(app.includes("strip.addEventListener('wheel'"));
 });
 test('顶部图标使用原始透明度与按钮文字颜色，无投影',()=>{
