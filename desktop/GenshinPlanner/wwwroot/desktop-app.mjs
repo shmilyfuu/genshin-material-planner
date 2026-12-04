@@ -582,6 +582,30 @@ function goalRangeFields(kind,goal,onChange){
   for(const fields of rows){const row=document.createElement('div');row.className='result-level-line';for(const [key,label] of fields)row.append(inlineGoalField(goal,key,label,()=>{refresh();onChange?.();}));labels.append(row);}
   return labels;
 }
+let activeWeaponPicker=null;
+function closeWeaponPicker(restoreFocus=false){
+  const picker=activeWeaponPicker;if(!picker)return;
+  activeWeaponPicker=null;
+  picker.grid.hidden=true;picker.grid.remove();
+  picker.trigger.setAttribute('aria-expanded','false');
+  if(restoreFocus&&picker.trigger.isConnected)picker.trigger.focus({preventScroll:true});
+}
+function positionWeaponPicker(){
+  const picker=activeWeaponPicker;if(!picker)return;
+  const {trigger,grid,panel}=picker,body=$('goalModalBody');
+  const anchor=trigger.getBoundingClientRect(),bounds=panel.getBoundingClientRect(),viewport=body.getBoundingClientRect();
+  const scale=bounds.width/panel.offsetWidth||1;
+  if(!anchor.width||anchor.bottom<=viewport.top||anchor.top>=viewport.bottom){closeWeaponPicker();return;}
+  const gap=5*scale,below=viewport.bottom-anchor.bottom-gap,above=anchor.top-viewport.top-gap;
+  const opensAbove=below<Math.min(172*scale,grid.scrollHeight*scale)&&above>below;
+  const available=Math.max(0,opensAbove?above:below);
+  if(available<32*scale){closeWeaponPicker();return;}
+  grid.style.left=((anchor.left-bounds.left)/scale)+'px';
+  grid.style.width=(anchor.width/scale)+'px';
+  grid.style.maxHeight=Math.min(172,available/scale)+'px';
+  grid.style.top=opensAbove?'auto':((anchor.bottom-bounds.top+gap)/scale)+'px';
+  grid.style.bottom=opensAbove?((bounds.bottom-anchor.top+gap)/scale)+'px':'auto';
+}
 function weaponPicker(label,items,value,onChange){
   const field=document.createElement('div');field.className='goal-field weapon-picker-field';
   const caption=document.createElement('span');caption.textContent=label;
@@ -595,21 +619,31 @@ function weaponPicker(label,items,value,onChange){
     const item=items.find(x=>x.id===selected);
     if(item?.row){
       const image=thumb(item.row.icon,item.row.name,'weapon-picker-icon');image.dataset.rank=String(item.row.rarity);trigger.append(image);
-      if(item.ordinal){const number=document.createElement('small');number.textContent='#'+item.ordinal;trigger.append(number);}
-    }else{const text=document.createElement('span');text.textContent=item?.label||'请选择武器';trigger.append(text);}
+    }
+    const text=document.createElement('span');text.className='weapon-picker-value';
+    text.textContent=item?.row?item.row.name+(item.ordinal?' #'+item.ordinal:''):item?.label||'请选择武器';
+    trigger.title=item?.label||label;trigger.append(text);
     const arrow=document.createElement('span');arrow.className='picker-arrow';arrow.innerHTML=svg('chevron');trigger.append(arrow);
-    for(const button of grid.children)button.classList.toggle('selected',button.dataset.value===selected);
+    for(const button of grid.children){const active=button.dataset.value===selected;button.classList.toggle('selected',active);button.setAttribute('aria-pressed',String(active));}
   };
+  const choose=v=>{selected=v;closeWeaponPicker(true);draw();onChange(v);};
   for(const item of items){
     const button=document.createElement('button');button.type='button';button.dataset.value=item.id;button.title=item.label;button.setAttribute('aria-label',item.label);
     if(item.row){button.className='weapon-picker-option';const image=thumb(item.row.icon,item.row.name,'weapon-picker-icon');image.dataset.rank=String(item.row.rarity);button.append(image);
       if(item.ordinal){const badge=document.createElement('small');badge.className='picker-instance';badge.textContent='#'+item.ordinal;button.append(badge);}
     }else{button.className='weapon-picker-command';button.textContent=item.label;}
-    button.onclick=()=>{selected=item.id;grid.hidden=true;trigger.setAttribute('aria-expanded','false');draw();onChange(selected);};
+    button.onclick=()=>choose(item.id);
     grid.append(button);
   }
-  trigger.onclick=()=>{grid.hidden=!grid.hidden;trigger.setAttribute('aria-expanded',String(!grid.hidden));};
-  control.append(trigger,grid);field.append(caption,control);field.setPickerValue=v=>{selected=v;grid.hidden=true;trigger.setAttribute('aria-expanded','false');draw();onChange(v);};draw();return field;
+  trigger.onclick=()=>{
+    if(activeWeaponPicker?.trigger===trigger){closeWeaponPicker();return;}
+    closeWeaponPicker();
+    const panel=field.closest('.goal-config-panel');if(!panel)return;
+    panel.append(grid);grid.hidden=false;activeWeaponPicker={trigger,grid,panel};
+    trigger.setAttribute('aria-expanded','true');positionWeaponPicker();
+    if(activeWeaponPicker?.trigger===trigger){(grid.querySelector('.selected')||grid.firstElementChild)?.focus({preventScroll:true});}
+  };
+  control.append(trigger);field.append(caption,control);field.setPickerValue=choose;draw();return field;
 }
 function updateLinkedWeaponField(goal,body){
   const characterType=charRow(goalObjectId(goal))?.weaponType;
@@ -629,11 +663,11 @@ function updateLinkedWeaponField(goal,body){
   const clear=document.createElement('button');clear.type='button';clear.className='linked-weapon-clear';clear.title='移除关联武器';clear.setAttribute('aria-label',clear.title);
   const picker=weaponPicker('关联武器',items,selection,v=>{selection=v;newRow.hidden=v!=='__new__';clear.hidden=!v;});
   clear.hidden=!selection;clear.onclick=()=>picker.setPickerValue('');
-  const linked=document.createElement('div');linked.className='linked-weapon-row';linked.append(picker,clear);body.append(linked,newRow);
+  picker.classList.add('linked-weapon-row');picker.querySelector('.weapon-picker').append(clear);body.append(picker,newRow);
   return ()=>({selection,newWeaponId});
 }
 let addingGoals=false;
-function resetGoalEditor(){goalEditor=null;$('goalEditorFlags').replaceChildren();$('goalModalTitle').textContent='选择角色或武器';$('goalModalBody').textContent='选择左侧对象，配置培养目标。';$('goalCancel').disabled=true;$('goalSave').disabled=true;for(const id of ['goalAddCopy','goalRemoveCopy','goalDelete'])$(id).hidden=true;}
+function resetGoalEditor(){closeWeaponPicker();goalEditor=null;$('goalEditorFlags').replaceChildren();$('goalModalTitle').textContent='选择角色或武器';$('goalModalBody').textContent='选择左侧对象，配置培养目标。';$('goalCancel').disabled=true;$('goalSave').disabled=true;for(const id of ['goalAddCopy','goalRemoveCopy','goalDelete'])$(id).hidden=true;}
 function sizeGoalModal(){
   const modal=$('goalModal').querySelector('.goal-modal');
   const scale=Number(getComputedStyle(modal).getPropertyValue('--goal-modal-scale'))||1.2;
@@ -649,7 +683,7 @@ function openEditor(goal=null,{kind,row,instance=null}={}){
   const targetRow=row||(mode==='character'?charRow(goalObjectId(goal)):weaponRow(goalObjectId(goal)));
   if(!targetRow)return toast('尚未加载该培养对象的资料');
   const draft=goal?structuredClone(goal):makeGoal(mode,targetRow,{instanceId:instance?.id||'',current:mode==='character'?state.ownedCharacters[targetRow.id]:instance});
-  const body=$('goalModalBody');body.replaceChildren();$('goalCancel').disabled=false;$('goalSave').disabled=false;
+  closeWeaponPicker();const body=$('goalModalBody');body.replaceChildren();$('goalCancel').disabled=false;$('goalSave').disabled=false;
   $('goalModalTitle').textContent=`${targetRow.name} · 培养目标`;
   const description=document.createElement('p');description.className='goal-editor-caption';
   description.textContent=mode==='weapon'&&instance?`现有武器 Lv.${instance.level} · 精炼 ${instance.refinement}`:
@@ -719,7 +753,7 @@ async function removeEditorWeapon(){
     resetGoalEditor();renderAll();save();void reloadAllProfiles();
   }catch(error){toast(error.message);}
 }
-function closeEditor(){$('goalModal').hidden=true;goalEditor=null;addingGoals=false;}
+function closeEditor(){closeWeaponPicker();$('goalModal').hidden=true;goalEditor=null;addingGoals=false;}
 function updateMaterialCount(id,value){
   if(!setManualMaterial(state,id,value))return;
   renderResults();renderCalendar();save();
@@ -1330,14 +1364,19 @@ async function start(){
   if(host){try{$('appVersion').textContent='v'+await bridge('app.version');}catch(e){toast('版本读取失败：'+e.message);}}
   $('modalCancel').onclick=()=>closeModal(false);$('modalConfirm').onclick=()=>closeModal(true);
   $('modalInput').onkeydown=e=>{if(e.key==='Enter')closeModal(true);};
-  window.addEventListener('resize',sizeGoalModal);
+  window.addEventListener('resize',()=>{sizeGoalModal();positionWeaponPicker();});
+  $('goalModalBody').addEventListener('scroll',positionWeaponPicker,{passive:true});
+  document.addEventListener('pointerdown',e=>{
+    const picker=activeWeaponPicker;
+    if(picker&&!picker.trigger.contains(e.target)&&!picker.grid.contains(e.target))closeWeaponPicker();
+  },true);
   $('addGoalButton').onclick=openGoalChooser;$('goalWindowClose').onclick=closeEditor;
   $('goalCancel').onclick=()=>{resetGoalEditor();updateEditorRosterSelection();};$('goalSave').onclick=()=>void saveEditor();$('goalDelete').onclick=()=>void deleteEditor();$('goalRemoveCopy').onclick=()=>void removeEditorWeapon();
   $('goalAddCopy').onclick=()=>{
     const editor=goalEditor;if(!editor||editor.mode!=='weapon')return;
     openEditor(null,{kind:'weapon',row:editor.targetRow,instance:null});
   };
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('modal').hidden)closeModal(false);else if(!$('goalModal').hidden){resetGoalEditor();updateEditorRosterSelection();}}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('modal').hidden)closeModal(false);else if(activeWeaponPicker){e.preventDefault();closeWeaponPicker(true);}else if(!$('goalModal').hidden){resetGoalEditor();updateEditorRosterSelection();}}});
   $('accountSelect').onchange=e=>switchAccount(e.target.value);
   $('applyInventoryButton').onclick=()=>void confirmInventoryApplication();
   for(const button of document.querySelectorAll('[data-inventory-mode]'))button.onclick=()=>{
