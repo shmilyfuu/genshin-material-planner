@@ -44,7 +44,11 @@ test('同步缺少的材料只保留同步历史记录，错误 UID 不写入',(
 });
 test('材料缺口及日历统一读取当前库存模式',()=>{
  const source=readFileSync(new URL('../wwwroot/desktop-app.mjs',import.meta.url),'utf8');
- assert.equal((source.match(/calculateMultiPlan\([^\n]+activeMaterialInventory\(state\)\)/g)||[]).length,3);
+ const results=source.slice(source.indexOf('function renderResults(){'),source.indexOf('function renderCalendar(){'));
+ assert.match(results,/const inv=activeMaterialInventory\(state\),total=calculateMultiPlan\(all,inv\)/);
+ assert.match(results,/calculateMultiPlan\(\[\{\.\.\.entry,plan:\{\.\.\.goal,enabled:true\}\}\],inv\)/);
+ const calendar=source.slice(source.indexOf('function renderCalendar(){'),source.indexOf('function renderAll(){'));
+ assert.match(calendar,/calculateMultiPlan\(all,activeMaterialInventory\(state\)\)/);
  assert.ok(source.includes('applySyncedInventory(state,result)'));
 });
 
