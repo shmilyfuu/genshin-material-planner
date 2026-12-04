@@ -12,6 +12,8 @@ namespace GenshinPlanner;
 internal sealed class UpdateHost
 {
     private const string Repository = "shmilyfuu/genshin-material-planner";
+    private const string MirrorProject = "genshin-material-planner";
+    private const string MirrorBase = "https://gitcode.com/Ethanshmily/software-releases/releases/download/";
     private const string ExeName = "GenshinPlanner.exe";
     private const string StagePrefix = ".planner-update-";
     private const long MaxPackageSize = 512L * 1024 * 1024;
@@ -22,7 +24,8 @@ internal sealed class UpdateHost
     private Release? _candidate;
     private bool _preparing;
 
-    internal sealed record Release(Version Version, string ZipUrl, string HashUrl, long Size, string Notes, bool Gitee);
+    internal sealed record Release(Version Version, string ZipUrl, string HashUrl, long Size, string Notes, bool GitCode,
+        string? Digest = null, string? HashDigest = null);
     internal sealed record Progress(string phase, long completed = 0, long total = 0, double bytesPerSecond = 0);
 
     static UpdateHost()
@@ -44,9 +47,7 @@ internal sealed class UpdateHost
         ? new Version(version.Major, version.Minor, Math.Max(0, version.Build), version.Revision)
         : new Version(version.Major, version.Minor, Math.Max(0, version.Build));
 
-    private static string Api(bool gitee) => gitee
-        ? "https://gitee.com/api/v5/repos/" + Repository
-        : "https://api.github.com/repos/" + Repository;
+    private static string Api => "https://api.github.com/repos/" + Repository;
 
     public async Task<object> CheckAsync()
     {
@@ -69,7 +70,7 @@ internal sealed class UpdateHost
             try { return await FindReleaseAsync(client, true, current); }
             catch (Exception fallback) when (IsRemoteFailure(fallback))
             {
-                throw new InvalidOperationException($"GitHub：{primary.Message}；Gitee：{fallback.Message}", fallback);
+                throw new InvalidOperationException($"GitHub：{primary.Message}；GitCode：{fallback.Message}", fallback);
             }
         }
     }
@@ -86,28 +87,46 @@ internal sealed class UpdateHost
             ?? throw new InvalidDataException("更新信息格式无效。");
     }
 
-    private static bool IsFormal(JsonObject release, bool gitee) =>
-        (gitee ? release["draft"]?.GetValue<bool>() != true : release["draft"]?.GetValue<bool>() == false)
-        && (gitee ? release["prerelease"]?.GetValue<bool>() != true : release["prerelease"]?.GetValue<bool>() == false);
+    private static bool IsFormal(JsonObject release) =>
+        release["draft"]?.GetValue<bool>() == false && release["prerelease"]?.GetValue<bool>() == false;
 
-    private static Version? ReleaseVersion(JsonObject release, bool gitee)
+    private static Version? ReleaseVersion(JsonObject release, bool gitcode)
     {
-        var match = TagPattern.Match(release["tag_name"]?.GetValue<string>() ?? "");
-        return IsFormal(release, gitee) && match.Success && Version.TryParse(match.Groups[1].Value, out var version)
+        var tag = release["tag_name"]?.GetValue<string>() ?? "";
+        if (gitcode)
+        {
+            var prefix = MirrorProject + "-v";
+            if (!tag.StartsWith(prefix, StringComparison.Ordinal)) return null;
+            tag = "desktop-v" + tag[prefix.Length..];
+        }
+        var match = TagPattern.Match(tag);
+        return IsFormal(release) && match.Success && Version.TryParse(match.Groups[1].Value, out var version)
             ? version : null;
     }
 
-    internal static async Task<Release?> FindReleaseAsync(HttpClient client, bool gitee, Version current, Version? target = null)
+    internal static async Task<Release?> FindReleaseAsync(HttpClient client, bool gitcode, Version current, Version? target = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var token = timeout.Token;
-        var api = Api(gitee);
+        if (gitcode)
+        {
+            var manifest = await GetJsonAsync(client, MirrorBase + "manifests/" + MirrorProject + ".json", token) as JsonObject
+                ?? throw new InvalidDataException("GitCode 版本清单格式无效。");
+            if (manifest["schema"]?.GetValue<int>() != 1 || manifest["project"]?.GetValue<string>() != MirrorProject
+                || manifest["releases"] is not JsonArray entries)
+                throw new InvalidDataException("GitCode 版本清单格式无效。");
+            var match = entries.OfType<JsonObject>().Where(r => ReleaseVersion(r, true) is Version v
+                && v > current && (target is null || v == target)).OrderByDescending(r => ReleaseVersion(r, true)).FirstOrDefault();
+            if (match is null && target is not null) throw new InvalidDataException("备用线路未提供目标版本。");
+            return match is null ? null : ParseRelease(match, current, true);
+        }
+        var api = Api;
         JsonObject? selected;
         if (target is not null)
         {
             selected = await GetJsonAsync(client, $"{api}/releases/tags/desktop-v{target}", token) as JsonObject
                 ?? throw new InvalidDataException("更新信息格式无效。");
-            if (ReleaseVersion(selected, gitee) != target)
+            if (ReleaseVersion(selected, gitcode) != target)
                 throw new InvalidDataException("备用线路未提供目标版本。");
         }
         else
@@ -120,22 +139,16 @@ internal sealed class UpdateHost
                 candidates.AddRange(releases.OfType<JsonObject>());
                 if (releases.Count < 100) break;
             }
-            selected = candidates.Where(r => ReleaseVersion(r, gitee) is Version v && v > current)
-                .OrderByDescending(r => ReleaseVersion(r, gitee)).FirstOrDefault();
+            selected = candidates.Where(r => ReleaseVersion(r, gitcode) is Version v && v > current)
+                .OrderByDescending(r => ReleaseVersion(r, gitcode)).FirstOrDefault();
             if (selected is null) return null;
         }
-        if (gitee)
-        {
-            var id = selected["id"]?.GetValue<long>() ?? 0;
-            if (id <= 0) throw new InvalidDataException("Gitee Release ID 无效。");
-            selected["assets"] = await GetJsonAsync(client, $"{api}/releases/{id}/attach_files", token);
-        }
-        return ParseRelease(selected, current, gitee);
+        return ParseRelease(selected, current, false);
     }
 
-    private static Release ParseRelease(JsonObject release, Version current, bool gitee)
+    private static Release ParseRelease(JsonObject release, Version current, bool gitcode)
     {
-        var version = ReleaseVersion(release, gitee);
+        var version = ReleaseVersion(release, gitcode);
         if (version is null || version <= current)
             throw new InvalidDataException("更新版本无效。");
         var tag = $"desktop-v{version}";
@@ -146,25 +159,29 @@ internal sealed class UpdateHost
             ?? throw new InvalidDataException("更新文件缺失：" + name);
         string AssetUrl(JsonNode asset, string name)
         {
+            if (gitcode) return $"{MirrorBase}{MirrorProject}-v{version}/{name}";
             var raw = asset["browser_download_url"]?.GetValue<string>() ?? "";
             var expected = $"https://github.com/{Repository}/releases/download/{tag}/{name}";
-            if (!gitee && raw == expected) return raw;
-            if (gitee && Uri.TryCreate(raw, UriKind.Absolute, out var uri)
-                && uri.Scheme == Uri.UriSchemeHttps && uri.Host == "gitee.com" && uri.IsDefaultPort
-                && string.IsNullOrEmpty(uri.UserInfo)
-                && (uri.AbsolutePath.StartsWith($"/{Repository}/releases/download/{tag}/", StringComparison.Ordinal)
-                    || uri.AbsolutePath.StartsWith($"/{Repository}/attach_files/", StringComparison.Ordinal)))
-                return raw;
+            if (raw == expected) return raw;
             throw new InvalidDataException("更新文件地址无效。");
+        }
+        string? AssetDigest(JsonNode asset)
+        {
+            var raw = asset["digest"]?.GetValue<string>() ?? "";
+            if (Regex.IsMatch(raw, @"^sha256:[0-9a-fA-F]{64}$")) return raw[7..];
+            if (gitcode) throw new InvalidDataException("GitCode 版本清单缺少有效 SHA-256。");
+            return null;
         }
         var zip = FindAsset(filename);
         var checksum = FindAsset(filename + ".sha256");
         long size = zip["size"]?.GetValue<long>() ?? 0;
-        if (size < 0 || (!gitee && size == 0) || size > MaxPackageSize)
+        if (size <= 0 || size > MaxPackageSize)
             throw new InvalidDataException("更新包大小超出范围。");
+        if (gitcode && (checksum["size"]?.GetValue<long>() is not long hashSize || hashSize <= 0 || hashSize > 1024))
+            throw new InvalidDataException("GitCode 校验文件大小无效。");
         var notes = release["body"]?.GetValue<string>() ?? "";
         return new Release(version, AssetUrl(zip, filename), AssetUrl(checksum, filename + ".sha256"),
-            size, notes[..Math.Min(notes.Length, 12000)], gitee);
+            size, notes[..Math.Min(notes.Length, 12000)], gitcode, AssetDigest(zip), AssetDigest(checksum));
     }
 
     private static async Task DownloadAsync(string url, string path, long limit, CancellationToken token, Action<Progress>? progress = null)
@@ -229,17 +246,20 @@ internal sealed class UpdateHost
             {
                 File.Delete(package);
                 File.Delete(checksum);
-                progress?.Invoke(new Progress(release.Gitee ? "fallback-github" : "fallback-gitee"));
+                progress?.Invoke(new Progress(release.GitCode ? "fallback-github" : "fallback-gitcode"));
                 try
                 {
-                    var fallback = await FindReleaseAsync(Http, !release.Gitee, CurrentVersion, release.Version)
+                    var fallback = await FindReleaseAsync(Http, !release.GitCode, CurrentVersion, release.Version)
                         ?? throw new InvalidDataException("备用线路未提供目标版本。");
-                    await DownloadVerifiedAsync(fallback, package, checksum, progress);
+                    if (release.Digest is not null && fallback.Digest is not null
+                        && !release.Digest.Equals(fallback.Digest, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("两条更新线路的版本校验值不一致。");
+                    await DownloadVerifiedAsync(fallback with { Digest = release.Digest ?? fallback.Digest }, package, checksum, progress);
                 }
                 catch (Exception secondary) when (IsRemoteFailure(secondary))
                 {
                     throw new InvalidOperationException(
-                        $"{(release.Gitee ? "Gitee" : "GitHub")}：{primary.Message}；{(release.Gitee ? "GitHub" : "Gitee")}：{secondary.Message}", secondary);
+                        $"{(release.GitCode ? "GitCode" : "GitHub")}：{primary.Message}；{(release.GitCode ? "GitHub" : "GitCode")}：{secondary.Message}", secondary);
                 }
             }
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
@@ -288,9 +308,14 @@ internal sealed class UpdateHost
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
         await DownloadAsync(release.HashUrl, checksum, 1024, timeout.Token);
+        var checksumBytes = await File.ReadAllBytesAsync(checksum, timeout.Token);
+        if (release.HashDigest is not null && !Convert.ToHexString(SHA256.HashData(checksumBytes)).Equals(release.HashDigest, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("校验文件与发布清单不符。");
         var expected = (await File.ReadAllTextAsync(checksum, timeout.Token)).Trim();
         if (!Regex.IsMatch(expected, @"^[0-9a-fA-F]{64}$"))
             throw new InvalidDataException("SHA256 校验文件格式无效。");
+        if (release.Digest is not null && !expected.Equals(release.Digest, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("更新包校验值与发布清单不符。");
         await DownloadAsync(release.ZipUrl, package, release.Size > 0 ? release.Size : MaxPackageSize, timeout.Token, progress);
         var actualSize = new FileInfo(package).Length;
         if (actualSize <= 0 || (release.Size > 0 && actualSize != release.Size))

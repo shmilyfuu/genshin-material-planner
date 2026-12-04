@@ -7,77 +7,87 @@ using System.Text;
 internal static class UpdateSourceTests
 {
     private const string Repo = "shmilyfuu/genshin-material-planner";
-    private const string Tag = "desktop-v0.6.3";
-    private const string FileName = "GenshinPlanner-WebView2-v0.6.3-win-x64.zip";
+    private const string Project = "genshin-material-planner";
+    private const string Mirror = "https://gitcode.com/Ethanshmily/software-releases/releases/download/";
+    private const string Tag = "desktop-v0.6.4";
+    private const string FileName = "GenshinPlanner-WebView2-v0.6.4-win-x64.zip";
+    private static readonly string Digest = new string('a',64);
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
-    private static object[] Assets(bool gitee) => new[] { FileName, FileName + ".sha256" }.Select(name => (object)new
+    private static object[] Assets(bool mirror, bool validDigest = true) => new[] { FileName, FileName + ".sha256" }.Select(name => (object)new
     {
-        name, size = 123L,
-        browser_download_url = gitee
-            ? $"https://gitee.com/{Repo}/attach_files/123/download"
-            : $"https://github.com/{Repo}/releases/download/{Tag}/{name}"
+        name, size = name.EndsWith(".sha256") ? 66L : 123L,
+        digest = validDigest ? "sha256:" + Digest : "invalid",
+        browser_download_url = mirror ? "https://invalid.example/ignored" : $"https://github.com/{Repo}/releases/download/{Tag}/{name}"
     }).ToArray();
-
-    private static object Release(bool gitee) => new
+    private static object Release(bool mirror, bool validDigest = true) => new
     {
-        id = 123L, tag_name = Tag, draft = false, prerelease = false,
-        body = "Release notes", assets = gitee ? Array.Empty<object>() : Assets(false)
+        tag_name = mirror ? Project + "-v0.6.4" : Tag, draft = false, prerelease = false,
+        body = "Release notes", assets = Assets(mirror,validDigest)
     };
-
+    private static object Manifest(bool validDigest = true, string project = Project) => new
+    {
+        schema = 1, project, releases = new object[] { Release(true,validDigest),
+            new { tag_name = Project + "-v9.0.0", draft = false, prerelease = true, assets = Assets(true) },
+            new { tag_name = Project + "-v9.1.0", draft = true, prerelease = false, assets = Assets(true) },
+            new { tag_name = "game-launcher-v9.0.0", draft = false, prerelease = false, assets = Assets(true) } }
+    };
     private static HttpResponseMessage Json(object body) => new(HttpStatusCode.OK)
     { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
-
     private sealed class Handler(Func<Uri, HttpResponseMessage> send) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
             => Task.FromResult(send(request.RequestUri!));
     }
-
     internal static async Task RunAsync()
     {
-        var current = new Version(0, 6, 2);
+        var current = new Version(0,6,2);
         var calls = new List<string>();
-        using (var http = new HttpClient(new Handler(uri =>
+        using (var http = new HttpClient(new Handler(uri => {calls.Add(uri.Host);return Json(new[] { Release(false) });})))
         {
-            calls.Add(uri.Host);
-            return Json(new[] { Release(false) });
-        })))
-        {
-            var release = await UpdateHost.CheckSourcesAsync(http, current);
-            Require(release is { Gitee: false } && release.Version == new Version(0, 6, 3), "GitHub must be preferred");
-            Require(calls.SequenceEqual(new[] { "api.github.com" }), "Gitee queried after GitHub success");
+            var release = await UpdateHost.CheckSourcesAsync(http,current);
+            Require(release is { GitCode: false } && release.Version == new Version(0,6,4),"GitHub must be preferred");
+            Require(calls.SequenceEqual(new[]{"api.github.com"}),"Mirror queried after GitHub success");
             calls.Clear();
-            release = await UpdateHost.CheckSourcesAsync(http, new Version(0, 6, 3));
-            Require(release is null && calls.SequenceEqual(new[] { "api.github.com" }), "Up-to-date GitHub must stop check");
+            release=await UpdateHost.CheckSourcesAsync(http,new Version(0,6,4));
+            Require(release is null && calls.SequenceEqual(new[]{"api.github.com"}),"Up-to-date GitHub must stop check");
         }
         calls.Clear();
-        using (var http = new HttpClient(new Handler(uri =>
-        {
+        using (var http=new HttpClient(new Handler(uri=>{
             calls.Add(uri.Host);
-            if (uri.Host == "api.github.com") throw new TaskCanceledException("simulated timeout");
-            return uri.AbsolutePath.EndsWith("/attach_files") ? Json(Assets(true)) : Json(new[] { Release(true) });
+            if(uri.Host=="api.github.com")throw new TaskCanceledException("simulated timeout");
+            Require(uri.AbsoluteUri==Mirror+"manifests/"+Project+".json","Unexpected manifest URL");
+            return Json(Manifest());
         })))
         {
-            var release = await UpdateHost.CheckSourcesAsync(http, current);
-            Require(release is { Gitee: true } && release.Version == new Version(0, 6, 3), "Timeout fallback failed");
-            Require(calls.SequenceEqual(new[] { "api.github.com", "gitee.com", "gitee.com" }), "Unexpected source order");
+            var release=await UpdateHost.CheckSourcesAsync(http,current);
+            Require(release is { GitCode:true } && release.Version==new Version(0,6,4),"Timeout fallback failed");
+            Require(release!.ZipUrl==Mirror+Project+"-v0.6.4/"+FileName && release.Digest==Digest && release.HashDigest==Digest,"Mirror asset validation failed");
+            Require(calls.SequenceEqual(new[]{"api.github.com","gitcode.com"}),"Unexpected source order");
         }
-        using (var http = new HttpClient(new Handler(uri =>
-            uri.AbsolutePath.EndsWith("/attach_files") ? Json(Assets(true)) : Json(Release(true)))))
+        using(var http=new HttpClient(new Handler(_=>Json(Manifest()))))
         {
-            var release = await UpdateHost.FindReleaseAsync(http, true, current, new Version(0, 6, 3));
-            Require(release is { Gitee: true }, "Exact fallback target failed");
-            bool rejected = false;
-            try { await UpdateHost.FindReleaseAsync(http, true, current, new Version(0, 6, 4)); }
-            catch (InvalidDataException) { rejected = true; }
-            Require(rejected, "Wrong fallback version was accepted");
+            var release=await UpdateHost.FindReleaseAsync(http,true,current,new Version(0,6,4));
+            Require(release is {GitCode:true},"Exact fallback failed");
+            Require(await UpdateHost.FindReleaseAsync(http,true,new Version(0,6,4)) is null,"Drafts and prereleases must be ignored");
+            bool rejected=false;
+            try{await UpdateHost.FindReleaseAsync(http,true,current,new Version(0,6,5));}
+            catch(InvalidDataException){rejected=true;}
+            Require(rejected,"Wrong fallback version accepted");
         }
-        using (var http = new HttpClient(new Handler(uri => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))))
+        foreach(var invalid in new[]{Manifest(false),Manifest(true,"wrong-project")})
         {
-            bool failed = false;
-            try { await UpdateHost.CheckSourcesAsync(http, current); }
-            catch (InvalidOperationException e) { failed = e.Message.Contains("GitHub") && e.Message.Contains("Gitee"); }
-            Require(failed, "Both source failures must be reported");
+            using var http=new HttpClient(new Handler(_=>Json(invalid)));
+            bool rejected=false;
+            try{await UpdateHost.FindReleaseAsync(http,true,current);}
+            catch(InvalidDataException){rejected=true;}
+            Require(rejected,"Invalid manifest accepted");
+        }
+        using(var http=new HttpClient(new Handler(_=>new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))))
+        {
+            bool failed=false;
+            try{await UpdateHost.CheckSourcesAsync(http,current);}
+            catch(InvalidOperationException e){failed=e.Message.Contains("GitHub")&&e.Message.Contains("GitCode");}
+            Require(failed,"Both source failures must be reported");
         }
     }
 }

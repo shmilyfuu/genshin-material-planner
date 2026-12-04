@@ -8,7 +8,8 @@ on:
     paths:
       - 'desktop/**'
       - '.github/workflows/build-webview2.yml'
-      - '.github/scripts/publish-gitee-release.sh'
+      - '.github/scripts/publish-gitcode.py'
+      - '.github/scripts/gitcode_manifest.py'
   workflow_dispatch:
 
 permissions:
@@ -130,6 +131,9 @@ jobs:
     if: needs.windows-build.outputs.formal == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == format('Release desktop v{0}', needs.windows-build.outputs.version)
     needs: windows-build
     runs-on: ubuntu-latest
+    concurrency:
+      group: gitcode-genshin-material-planner-publish
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -140,6 +144,13 @@ jobs:
         with:
           name: ${{ needs.windows-build.outputs.package }}
           path: dist
+      - name: Publish verified GitCode release
+        env:
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+          VERSION: ${{ needs.windows-build.outputs.version }}
+        run: |
+          python3 -m pip install requests
+          python3 .github/scripts/publish-gitcode.py
       - name: Publish desktop release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -167,22 +178,3 @@ jobs:
           else
             gh release create "$tag" "$zip" "$zip.sha256" --target "$TARGET_SHA" --title "原神养成规划桌面版 v$VERSION" --notes-file release-notes.md --latest
           fi
-      - name: Mirror release commit and tag to Gitee
-        env:
-          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
-          TARGET_SHA: ${{ github.sha }}
-          VERSION: ${{ needs.windows-build.outputs.version }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          : "${GITEE_TOKEN:?GITEE_TOKEN is required}"
-          git push --atomic "https://oauth2:${GITEE_TOKEN}@gitee.com/shmilyfuu/genshin-material-planner.git" "$TARGET_SHA:refs/heads/main" "$TARGET_SHA:refs/tags/desktop-v$VERSION"
-      - name: Publish Gitee Release
-        env:
-          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
-          VERSION: ${{ needs.windows-build.outputs.version }}
-          PACKAGE: ${{ needs.windows-build.outputs.package }}
-        shell: bash
-        run: |
-          cd dist
-          bash ../.github/scripts/publish-gitee-release.sh
