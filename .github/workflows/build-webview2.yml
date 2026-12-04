@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - test/material-workbench
     paths:
       - 'desktop/**'
       - '.github/workflows/build-webview2.yml'
