@@ -1,3 +1,4 @@
+import {ASC_MIN,ASC_MAX,EXPERIENCE_BOOKS} from './character-exp.mjs';
 import {createWaitTasks} from './wait-tasks.mjs';
 import {CHAR_LEVEL_LABELS, weaponMaxAscension, cloneDefaultState, normalizeState, safeEval} from './core.mjs';
 import {
@@ -464,6 +465,20 @@ function editorSelect(label,choices,value,callback){
   row.append(name,select);return row;
 }
 function levelRows(kind,goal,body){
+  if(kind==='character'){
+    const cfg=goal.config,owned=state.ownedCharacters[goalObjectId(goal)];
+    if(!cfg.charLevel){const current=owned&&Number(owned.ascension)===cfg.charAsc[0]?Number(owned.level):ASC_MIN[cfg.charAsc[0]];cfg.charLevel=[Math.max(ASC_MIN[cfg.charAsc[0]],Math.min(ASC_MAX[cfg.charAsc[0]],current||1)),ASC_MAX[cfg.charAsc[1]]];}
+    const line=document.createElement('div');line.className='goal-level-field';const label=document.createElement('span');label.textContent='角色等级';line.append(label);
+    for(let side=0;side<2;side++){if(side===1)line.append(Object.assign(document.createElement('span'),{textContent:'→',className:'goal-level-arrow'}));
+      const input=document.createElement('input');input.type='number';input.step='1';input.min='1';input.max='90';input.value=cfg.charLevel[side];input.setAttribute('aria-label',side?'目标角色等级':'当前角色等级');input.dataset.levelSide=String(side);
+      input.onchange=()=>{let v=Math.max(1,Math.min(90,Math.trunc(Number(input.value)||1)));cfg.charLevel[side]=v;
+        if(side===0&&v>cfg.charLevel[1])cfg.charLevel[1]=v;if(side===1&&v<cfg.charLevel[0])cfg.charLevel[0]=v;
+        for(let i=0;i<2;i++){const lv=cfg.charLevel[i];while(cfg.charAsc[i]>0&&lv<ASC_MIN[cfg.charAsc[i]])cfg.charAsc[i]--;while(cfg.charAsc[i]<6&&lv>ASC_MAX[cfg.charAsc[i]])cfg.charAsc[i]++;
+          body.querySelector('[data-level-side="'+i+'"]').value=lv;const select=body.querySelector('[data-asc-side="'+i+'"]');if(select)select.value=cfg.charAsc[i];}
+        if(cfg.charAsc[0]>cfg.charAsc[1]){cfg.charAsc[1]=cfg.charAsc[0];body.querySelector('[data-asc-side="1"]').value=cfg.charAsc[1];}
+      };line.append(input);
+    }body.append(line);
+  }
   const defs=kind==='character'?[['charAsc','角色突破',6],['talentA','普通攻击',9],['talentE','元素战技',9],['talentQ','元素爆发',9]]:[['weapAsc','武器突破',weaponMaxAscension(weaponRow(goalObjectId(goal))?.rarity)]];
   for(const [key,label,max] of defs){
     const row=document.createElement('div');row.className='goal-level-field';
@@ -478,13 +493,15 @@ function levelRows(kind,goal,body){
       return select;
     };
     const current=makeSelect(pair[0],'current'),target=makeSelect(pair[1],'target');
+    if(key==='charAsc'){current.dataset.ascSide='0';target.dataset.ascSide='1';}
+    const syncLevel=()=>{if(key!=='charAsc')return;for(let i=0;i<2;i++){goal.config.charLevel[i]=Math.max(ASC_MIN[pair[i]],Math.min(ASC_MAX[pair[i]],goal.config.charLevel[i]));body.querySelector('[data-level-side="'+i+'"]').value=goal.config.charLevel[i];}};
     current.onchange=()=>{
       pair[0]=Number(current.value);
-      if(pair[1]<pair[0]){pair[1]=pair[0];target.value=String(pair[1]);}
+      if(pair[1]<pair[0]){pair[1]=pair[0];target.value=String(pair[1]);}syncLevel();
     };
     target.onchange=()=>{
       pair[1]=Number(target.value);
-      if(pair[0]>pair[1]){pair[0]=pair[1];current.value=String(pair[0]);}
+      if(pair[0]>pair[1]){pair[0]=pair[1];current.value=String(pair[0]);}syncLevel();
     };
     const arrow=document.createElement('span');arrow.className='goal-level-arrow';arrow.textContent='→';
     row.append(caption,current,arrow,target);
@@ -742,7 +759,7 @@ function renderInventory(){
   const apply=$('applyInventoryButton');apply.hidden=!synced;
   apply.disabled=!Object.keys(state.syncedMaterialInventory).some(id=>state.syncedInventoryMinimum[id]!==true);
   const holder=$('inventoryGroups');holder.replaceChildren();
-  const all=entries().filter(e=>!e.plan.completed&&e.plan.enabled!==false);
+  const all=entries().filter(e=>!e.plan.completed&&goalObjectId(e.plan));
   $('inventoryTarget').textContent='全部培养目标';
   if(!all.length){holder.innerHTML='<div class="empty-hint">添加培养目标后显示材料。</div>';return;}
   const catalog=collectInventoryCatalog(all);
@@ -789,6 +806,16 @@ function renderResults(){
       tile.title=[item.name,'库存：'+(unknown?'未知':item.stock),'直接需求：'+item.count,'实际刷取缺口：'+item.lack,item.craftable?'现有材料可合成：'+item.craftable:'',single?'全部目标缺口：'+(global.get(String(item.id))?.lack||0):'',...(sources.get(String(item.id))||[]).map(x=>x.name+'：'+x.count)].filter(Boolean).join('\n');
       tile.append(image,value);grid.append(tile);
     }
+    if(result.experience?.total){
+      const exp=result.experience, tile=document.createElement('div');tile.className='result-material';
+      const image=document.createElement('span');image.className='material-img result-material-img';image.dataset.rank='4';
+      const img=document.createElement('img');img.alt='角色经验（折合大英雄的经验）';img.src=itemIconUrl(104003);image.append(img);
+      const unknown=state.inventoryMode==='synced'&&EXPERIENCE_BOOKS.some(b=>!Object.hasOwn(inv,String(b.id)));
+      const quantity=document.createElement('span');quantity.className='result-quantity '+(exp.lack===0?'satisfied':unknown?'unknown':'shortage');
+      const fmt=n=>String(n/20);quantity.textContent=(unknown&&exp.lack?'≥':'')+fmt(exp.covered)+'/'+fmt(exp.total);
+      tile.title=['角色经验（折合大英雄的经验）','需求：'+(exp.total*1000)+' 经验','现有库存可覆盖：'+(exp.covered*1000)+' 经验','剩余经验缺口：'+(exp.lack*1000)+' 经验','建议使用：'+EXPERIENCE_BOOKS.map((b,i)=>b.name+' × '+exp.used[i]).join('、'),'升级摩拉估算：'+exp.mora,'按当前等级初始经验计算；各突破阶段单独处理。',unknown?'部分同步经验书库存未知，请核对手动背包。':''].filter(Boolean).join('\n');
+      tile.append(image,quantity);grid.append(tile);
+    }
     if(grid.childElementCount)section.append(grid);
     for(const issue of [...result.unavailable,...result.incomplete.map(x=>x.plan+' · '+x.title)]){const el=document.createElement('div');el.className='deficit-warning';el.textContent=issue+' · 材料资料待补充';section.append(el);}
     if(!grid.childElementCount&&!result.unavailable.length&&!result.incomplete.length){const el=document.createElement('div');el.className='empty-hint';el.textContent='暂无材料需求';section.append(el);}
@@ -802,8 +829,10 @@ function renderResults(){
     const intro=document.createElement('div');intro.className='result-goal-intro';const art=thumb(row?.icon,objName(goal),'goal-art');art.dataset.rank=String(row?.rarity||0);intro.append(art);
     const labels=document.createElement('div');labels.className='result-levels';const cfg=goal.config,asc=kind==='character'?cfg.charAsc:cfg.weapAsc;
     const pairs=[[kind==='character'?'角色突破':'武器突破',asc.map(i=>CHAR_LEVEL_LABELS[i]).join(' → ')]];
+    if(kind==='character'&&cfg.charLevel)pairs.unshift(['角色等级',cfg.charLevel.map(n=>'Lv.'+n).join(' → ')]);
     if(kind==='character')for(const [name,key] of [['普通攻击','talentA'],['元素战技','talentE'],['元素爆发','talentQ']])pairs.push([name,cfg[key].map(i=>i+1).join(' → ')]);
     for(const [name,value] of pairs)labels.append(Object.assign(document.createElement('span'),{textContent:name+' '+value}));
+    if(kind==='character'&&!cfg.charLevel)labels.append(Object.assign(document.createElement('span'),{textContent:'请确认角色等级以计算经验书'}));
     intro.append(labels);card.append(intro);materials(card,calculateMultiPlan([{...entry,plan:{...goal,enabled:true}}],inv),true);bindGoalDrag(card,goal.id);holder.append(card);
   }
   holder.scrollTop=scroll;

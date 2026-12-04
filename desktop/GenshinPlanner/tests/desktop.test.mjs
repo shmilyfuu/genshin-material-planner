@@ -16,13 +16,14 @@ test('桌面窗口使用可调整三栏、顶部培养区、日历和常驻缺�
     assert.ok(html.includes(`id="${id}"`),id);
   }
   assert.ok(html.includes('class="deficit-rail"'));
-  assert.equal((html.match(/class="column-resizer"/g)||[]).length,2);
+  assert.equal((html.match(/class="column-resizer"/g)||[]).length,1);
   assert.ok(css.includes('minmax(82px,1fr)'));
   assert.ok(css.includes('--strip-height:29px'));
   assert.ok(css.includes('16px;height:16px'));
   assert.ok(js.includes("bridge('ui.layout.load')"));
   assert.ok(js.includes("bridge('ui.layout.save'"));
-  assert.ok(js.includes("className='deficit-name'"));
+  assert.ok(js.includes("className='result-quantity "));
+  assert.ok(html.includes('id="addGoalButton"'));
   assert.ok(js.includes("className='material-arrows'"));
   assert.ok(html.includes('id="goalModal"'));
   assert.ok(html.includes('id="activeGoals"'));
@@ -122,7 +123,7 @@ test('三栏布局的前后端保存协议一致',()=>{
   const minimums=JSON.parse(js.match(/const COLUMN_MIN=(\[[^\]]+\])/)[1]);
   const backend=Number(source.match(/const int columnCount = (\d+);/)[1]);
   const readCount=Number(js.match(/saved\.columns\.length===(\d+)/)[1]);
-  assert.equal(defaults.length,3);
+  assert.equal(defaults.length,2);
   assert.equal(minimums.length,defaults.length);
   assert.equal(readCount,defaults.length);
   assert.equal(backend,defaults.length);

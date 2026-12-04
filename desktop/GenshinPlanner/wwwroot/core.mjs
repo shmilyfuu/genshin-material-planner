@@ -278,7 +278,8 @@ export function normalizeState(input) {
       talentE: normalizeRange(item.talentE, 9),
       talentQ: normalizeRange(item.talentQ, 9),
       charAsc: normalizeRange(item.charAsc, 6),
-      weapAsc: normalizeRange(item.weapAsc, 6)
+      weapAsc: normalizeRange(item.weapAsc, 6),
+      ...(Array.isArray(item.charLevel)&&item.charLevel.length===2?{charLevel:normalizeRange(item.charLevel.map(n=>Math.max(1,Number(n)||1)),90)}:{})
     };
   };
   const incoming = Array.isArray(source.plans) && (source.plans.length || source.plannerSchema===2)

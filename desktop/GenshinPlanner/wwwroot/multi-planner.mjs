@@ -1,3 +1,4 @@
+import {characterExperience,EXPERIENCE_BOOKS} from './character-exp.mjs';
 import {calcTieredDeficit, safeEval} from './core.mjs';
 import {weaponOrdinal} from './planner-model.mjs';
 import {buildNanokaDemand} from './hybrid-calculator.mjs';
@@ -95,6 +96,11 @@ export function calculateMultiPlan(entries, inventory = {}) {
     }
   }
 
+  const experience=characterExperience(entries,inventory);
+  if(experience.total){
+    const row=materials.get('202')||{id:'202',name:'摩拉',rank:3,kind:'基础材料',count:0};
+    row.count+=experience.mora;materials.set('202',row);
+  }
   const parent = new Map([...materials.keys()].map(id => [id, id]));
   const find = (id) => {
     let root = id;
@@ -157,7 +163,7 @@ export function calculateMultiPlan(entries, inventory = {}) {
     groups,
     hasAnyTarget,
     hasAnyDeficit: groups.some(group => group.hasDeficit),
-    incomplete, unavailable,
+    incomplete, unavailable, experience,
     materials: [...materials.values()]
   };
 }
@@ -183,6 +189,7 @@ export function collectInventoryCatalog(entries) {
     if (rows.length) sections[container].push({title,rows});
   };
   add('basicInventory','', [{id:202,name:'摩拉'}]);
+  if(entries.some(e=>e.plan?.source?.selectedCharacterId))add('basicInventory','角色经验材料',EXPERIENCE_BOOKS);
   for (const entry of entries) {
     const character=entry.characterProfile;
     const weapon=entry.weaponProfile;
