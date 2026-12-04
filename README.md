@@ -4,9 +4,9 @@
 
 面向原神的 Windows 桌面养成规划工具，支持多角色、多武器培养计划、共享材料库存与每周刷取日历。
 
-**[下载正式版 v0.6.2](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2)**
+**[下载正式版 v0.6.3](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3)**
 
-[GitHub 下载](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2) · [GitCode 发行仓库](https://gitcode.com/Ethanshmily/software-releases) · [开发版构建](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
+[GitHub 下载](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) · [GitCode 发行仓库](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.3) · [开发版构建](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
 
 ![原神养成规划桌面版界面](docs/images/screenshot.png)
 
@@ -35,7 +35,7 @@
 
 ## 下载与使用
 
-1. 前往 [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2) 下载 Windows x64 ZIP；GitCode 发行仓库用于后续正式版本的备用下载。
+1. 前往 [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) 下载 Windows x64 ZIP；也可从 [GitCode Releases](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.3) 下载相同发行包。
 2. 将压缩包解压到有写入权限的固定目录。
 3. 运行 `GenshinPlanner.exe`。
 
@@ -45,7 +45,7 @@
 
 ## 更新与本地数据
 
-当前开发版本启动时自动检查新正式版本，也可通过「设置 → 检查更新」手动检查。v0.6.2 及更早版本需要通过 GitHub 升级至支持 GitCode 的正式版本。优先使用 GitHub，连接超时或请求失败时切换 GitCode；下载失败时尝试从另一线路获取相同版本。确认后下载、校验并安装更新，保留 `data/` 目录，更新后自动重启。
+程序启动时自动检查新正式版本，也可通过「设置 → 检查更新」手动检查。v0.6.2 及更早版本通过 GitHub 升级至 v0.6.3 后即可使用 GitCode 备用线路。优先使用 GitHub，连接超时或请求失败时切换 GitCode；下载失败时尝试从另一线路获取相同版本。下载界面显示当前线路及实时速度，持续下载缓慢时可选择继续下载或切换线路。确认后下载、校验并安装更新，保留 `data/` 目录，更新后自动重启。
 
 升级前备份 `data/`，将新版文件覆盖到原程序目录，并保留原有 `data/`。
 

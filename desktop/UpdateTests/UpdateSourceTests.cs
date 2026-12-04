@@ -45,8 +45,12 @@ internal static class UpdateSourceTests
         Require(slow.Observe(2_000_000,20,60_000_000),"Persistent slow download not detected");
         Require(!slow.Observe(3_000_000,40,60_000_000),"Slow prompt repeated");
         var fast = new UpdateHost.DownloadSpeedMonitor();
-        Require(!fast.Observe(20_000_000,20,60_000_000),"Fast download triggered prompt");
-        Require(fast.Observe(21_000_000,40,60_000_000),"New slow interval not detected");
+        Require(!fast.Observe(25_000_000,20,60_000_000),"10 Mbps threshold triggered prompt");
+        Require(fast.Observe(26_000_000,40,60_000_000),"New slow interval not detected");
+        var moderate = new UpdateHost.DownloadSpeedMonitor();
+        Require(moderate.Observe(20_000_000,20,60_000_000),"1 MB/s download with substantial remaining time must trigger prompt");
+        var nearlyFinished = new UpdateHost.DownloadSpeedMonitor();
+        Require(!nearlyFinished.Observe(20_000_000,20,35_000_000),"Nearly finished download should not trigger prompt");
         var nearEnd = new UpdateHost.DownloadSpeedMonitor();
         Require(!nearEnd.Observe(2_000_000,20,3_000_000),"Short remaining download triggered prompt");
         var current = new Version(0,6,2);

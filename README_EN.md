@@ -4,9 +4,9 @@
 
 A Windows desktop planner for Genshin Impact character and weapon upgrades, shared material inventory, and weekly domain schedules.
 
-**[Download v0.6.2](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2)**
+**[Download v0.6.3](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3)**
 
-[GitHub download](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2) · [GitCode release repository](https://gitcode.com/Ethanshmily/software-releases) · [Development builds](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
+[GitHub download](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) · [GitCode release repository](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.3) · [Development builds](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
 
 ![Genshin Material Planner desktop interface](docs/images/screenshot.png)
 
@@ -35,13 +35,13 @@ Raw inventory is recovered per crafting family using demand, shortages and direc
 
 ## Installation and updates
 
-Download the Windows x64 ZIP from [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.2), extract it to a writable folder, and run `GenshinPlanner.exe`.
+Download the Windows x64 ZIP from [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.3) or [GitCode Releases](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.3), extract it to a writable folder, and run `GenshinPlanner.exe`.
 
 Requires Windows 10/11 x64 and Microsoft Edge WebView2 Runtime. The .NET runtime is included.
 
 Select Add Goal to open the integrated editor, choose a character or weapon, configure its current and target levels, ascension, talents, and linked weapon as applicable, then save. Select an active goal to view its materials, edit ranges on the shortage cards, or use the completion and pause controls to manage calculation.
 
-The development version checks for formal updates on startup or from Settings. Version 0.6.2 and earlier require a GitHub upgrade to a release with GitCode support. GitHub is preferred; GitCode is used on timeout or request failure. Failed downloads can be retried from the other source for the same version. Updates are verified using SHA-256.
+The app checks for formal updates on startup or from Settings. Version 0.6.2 and earlier can upgrade through GitHub to v0.6.3 to enable GitCode fallback. GitHub is preferred; GitCode is used on timeout or request failure. Failed downloads can be retried from the other source for the same version. Download progress shows the active source and current speed; sustained slow downloads offer a choice to continue or switch sources. Updates are verified using SHA-256.
 
 Back up the `data/` folder before updating. Replace application files with the new release while retaining this folder.
 

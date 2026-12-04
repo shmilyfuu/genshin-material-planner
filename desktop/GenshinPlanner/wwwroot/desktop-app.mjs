@@ -1324,7 +1324,7 @@ function hideUpdateSlow(){
 function showUpdateSlow(source){
   if(!$('updateSlow').hidden)return;
   const alternate=source==='GitCode'?'GitHub':'GitCode';
-  $('updateSlowMessage').textContent=source+' 下载持续低速，是否切换到 '+alternate+'？切换后需要重新下载。';
+  $('updateSlowMessage').textContent='当前下载较慢，是否切换至 '+alternate+'？切换后将重新下载更新包。';
   $('updateSwitchSource').textContent='切换 '+alternate;
   $('updateSlow').hidden=false;
 }

@@ -40,8 +40,8 @@ internal sealed class UpdateHost
     internal sealed class DownloadSpeedMonitor
     {
         internal const double WindowSeconds = 20;
-        internal const double MinimumBytesPerSecond = 512 * 1024;
-        internal const double MinimumRemainingSeconds = 60;
+        internal const double MinimumBytesPerSecond = 1_250_000;
+        internal const double MinimumRemainingSeconds = 20;
         private long _previousBytes;
         private double _previousTime;
         private bool _reported;
