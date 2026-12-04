@@ -69,7 +69,7 @@ test('账号选择位于同步按钮前，状态栏位于工作区底部，更�
  assert.ok(html.match(/<footer class="status-bar"[\s\S]*?id="dataStatus"/));
  assert.ok(html.includes('<progress id="updateBar"'));
  assert.ok(app.includes("d?.event==='update.progress'"));
- assert.ok(app.includes("binding?'UID '+binding.uid:'未绑定米游社'"));
+ assert.ok(app.includes("[binding.nickname,'UID '+binding.uid,binding.regionName]"));assert.ok(app.includes("select.parentElement.title=select.title"));
  assert.ok(app.includes("Math.floor(completed/total*100)"));
 });
 
