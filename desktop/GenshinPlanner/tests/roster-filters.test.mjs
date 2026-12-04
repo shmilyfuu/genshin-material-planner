@@ -38,11 +38,11 @@ test('重复点击同一条件取消筛选，点击全部恢复该组全部结�
   assert.deepEqual(selectRows(filter).map(x=>x.id),['2']);
 });
 
-test('卡片独立设置入口、选中状态及弹窗层级',()=>{
+test('整张卡片打开设置、选中状态及弹窗层级',()=>{
   const base=new URL('../wwwroot/',import.meta.url);
   const js=readFileSync(new URL('desktop-app.mjs',base),'utf8');
   const css=readFileSync(new URL('desktop.css',base),'utf8');
-  assert.ok(js.includes('artwork.append(editButton(onEdit))'));
+  assert.ok(!js.includes('artwork.append(editButton(onEdit))'));assert.ok(js.includes('bindCard(card,onEdit,onEdit)'));
   assert.ok(js.includes('refreshSelection();'));
   assert.ok(!js.includes("addEventListener('dblclick'"));
   assert.ok(js.includes('fallback.hidden=Boolean(icon)'));
@@ -55,14 +55,13 @@ test('卡片独立设置入口、选中状态及弹窗层级',()=>{
   assert.ok(!css.includes('.calendar-material.needed'));
   for(const path of ['icons/rarity/rarity-1.png','icons/rarity/rarity-2.png','icons/rarity/rarity-3.png','icons/rarity/rarity-4.webp','icons/rarity/rarity-5.webp'])assert.ok(existsSync(new URL(path,base)));
 });
-test('等级选择器直接使用四列布局并同步当前和目标等级',()=>{
+test('等级选择器共用四列布局和联动逻辑',()=>{
  const base=new URL('../wwwroot/',import.meta.url);
  const js=readFileSync(new URL('desktop-app.mjs',base),'utf8');
  const css=readFileSync(new URL('desktop.css',base),'utf8');
- const body=js.slice(js.indexOf('function levelRows('),js.indexOf('function weaponPicker('));
- assert.ok(body.includes('row.append(caption,current,arrow,target)'));
- assert.ok(body.includes('target.value=String(pair[1])'));
- assert.ok(body.includes('current.value=String(pair[0])'));
- assert.ok(css.includes('grid-template-columns:96px minmax(0,1fr) 20px minmax(0,1fr)'));
- assert.ok(css.includes('grid-template-columns:96px minmax(0,1fr)'));
+ const body=js.slice(js.indexOf('function goalRangeFields('),js.indexOf('function weaponPicker('));
+ assert.ok(body.includes('inlineGoalField(goal,key,label'));
+ assert.ok(body.includes('control.value=String(cfg[control.dataset.goalRange]'));
+ assert.ok(js.includes('setGoalRangeValue(goal.config,key,side'));
+ assert.ok(css.includes('grid-template-columns:48px 24px 12px 24px'));
 });
