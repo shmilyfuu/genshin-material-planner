@@ -274,18 +274,23 @@ function assetCandidates(url){
     return host?[local+'?cache=only',url,local]:[url,...(name.startsWith('UI_ItemIcon_')?['https://api.lunaris.moe/data/assets/items/'+name+'.webp']:[])];
   }catch{return [url];}
 }
+function loadAssetImage(src){
+  return new Promise((resolve,reject)=>{
+    const img=new Image();img.alt='';img.decoding='async';
+    img.onload=()=>resolve(img);img.onerror=()=>reject(Error('图片加载失败'));
+    img.src=src;
+  });
+}
 function appendAsset(holder,url,name){
   const fallback=document.createElement('span');fallback.className='asset-fallback';fallback.textContent=name||'图标';fallback.hidden=Boolean(url);holder.append(fallback);
   if(!url)return;
-  const img=document.createElement('img');img.alt='';img.decoding='async';
-  const candidates=assetCandidates(url);let index=0;
-  img.onload=()=>{img.hidden=false;fallback.hidden=true;
-    if(host&&index===1&&candidates.length===3){const warm=new Image();warm.src=candidates[2];}
-  };
-  img.onerror=()=>{fallback.hidden=false;img.hidden=true;
-    if(++index<candidates.length){img.src=candidates[index];}
-  };
-  holder.append(img);img.src=candidates[0];
+  const candidates=assetCandidates(url);
+  const load=()=>loadAssetImage(candidates[0]).catch(()=>{
+    fallback.hidden=false;
+    if(candidates.length<2)throw Error('图片加载失败');
+    return Promise.any(candidates.slice(1).map(loadAssetImage));
+  });
+  load().then(img=>{fallback.hidden=true;holder.append(img);}).catch(()=>{fallback.hidden=false;});
 }
 function thumb(icon,name,css=''){
   const holder=document.createElement('span');holder.className=css;
@@ -560,7 +565,7 @@ function updateLinkedWeaponField(goal,body){
   if(!items.some(x=>x.id===selection))selection='';
   const newRow=weaponPicker('新建武器',choices,newWeaponId,v=>{newWeaponId=v;});
   newRow.hidden=selection!=='__new__';
-  const clear=document.createElement('button');clear.type='button';clear.className='linked-weapon-clear';clear.title='移除关联武器';clear.setAttribute('aria-label',clear.title);clear.innerHTML='<img src="icons/UI_BtnIcon_CloseOL.png" alt="">';
+  const clear=document.createElement('button');clear.type='button';clear.className='linked-weapon-clear';clear.title='移除关联武器';clear.setAttribute('aria-label',clear.title);clear.innerHTML='<img src="icons/goal-close.svg" alt="">';
   const picker=weaponPicker('关联武器',items,selection,v=>{selection=v;newRow.hidden=v!=='__new__';clear.hidden=!v;});
   clear.hidden=!selection;clear.onclick=()=>picker.setPickerValue('');
   const linked=document.createElement('div');linked.className='linked-weapon-row';linked.append(picker,clear);body.append(linked,newRow);
