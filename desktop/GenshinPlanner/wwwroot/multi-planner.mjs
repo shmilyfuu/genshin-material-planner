@@ -281,12 +281,20 @@ export function materialDisplayRows(group){
   return rows.map((r,i)=>({...r,displayNeed:need[i],craftable:actual[i]})).filter(r=>r.displayNeed>0||r.lack>0);
 }
 
-export function formatMaterialQuantity(id,value){return String(id)==='202'&&value>=1000?String(Number((value/10000).toFixed(2)))+'万':String(value);}
+function moraUnit(value){return value>=100000000?{factor:100000000,unit:'亿'}:value>=1000?{factor:10000,unit:'万'}:{factor:1,unit:''};}
+function moraPrecision(value,factor){const n=value/factor;return factor===1?0:factor===10000?(n<10?1:0):n<10?2:n<100?1:0;}
+function moraNumber(value,factor,precision,round=Math.round){if(factor===1)return String(value);const scale=10**precision;return String(round(value/factor*scale)/scale);}
+export function formatMaterialQuantity(id,value){if(String(id)!=='202')return String(value);const {factor,unit}=moraUnit(value);return moraNumber(value,factor,moraPrecision(value,factor))+unit;}
+export function formatMoraProgress(stock,need,{unknown=false,minimum=false,satisfied=false}={}){
+  const {factor,unit}=moraUnit(need),precision=moraPrecision(need,factor);
+  const denom=moraNumber(need,factor,precision,Math.ceil);
+  const current=unknown&&!satisfied?'—':(minimum&&!satisfied?'≥':'')+(satisfied?denom:moraNumber(stock,factor,precision,Math.floor));
+  return current+'/'+denom+unit;
+}
 export function materialPresentation(item,{unknown=false,minimum=false}={}){
   const {stock,displayNeed,craftable=0,lack=0}=item;
   const status=stock>=displayNeed?'satisfied':craftable>0&&stock+craftable>=displayNeed&&lack===0?'craftable':unknown?'unknown':'shortage';
   const prefix=minimum&&status!=='satisfied'?'≥':'';
-  const separator=String(item.id)==='202'?'\n/':'/';
-  const text=(unknown&&status!=='satisfied'?'—':prefix+formatMaterialQuantity(item.id,Math.min(stock,displayNeed)))+separator+formatMaterialQuantity(item.id,displayNeed);
+  const text=String(item.id)==='202'?formatMoraProgress(Math.min(stock,displayNeed),displayNeed,{unknown,minimum,satisfied:status==='satisfied'}):(unknown&&status!=='satisfied'?'—':prefix+Math.min(stock,displayNeed))+'/'+displayNeed;
   return {status,text};
 }

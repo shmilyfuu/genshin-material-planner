@@ -94,6 +94,7 @@ public partial class MainWindow : Window
                 "mys.storage.save" => await _mys.SaveAsync(data),
                 "mys.request" => await _mys.RequestAsync(data),
                 "mys.diagnostics.save" => await SaveInventoryDiagnosticsAsync(data),
+                "mys.experience-diagnostics.save" => await SaveInventoryDiagnosticsAsync(data, experience: true),
                 "release.fetch" => await FetchReleaseSourceAsync(data),
                 "storage.export" => ExportState(data),
                 "storage.import" => await ImportStateAsync(),
@@ -337,7 +338,7 @@ public partial class MainWindow : Window
         return new JsonObject { ["content"] = result.Content, ["source"] = result.Source, ["hash"] = result.Hash };
     }
 
-    private async Task<bool> SaveInventoryDiagnosticsAsync(JsonObject? data)
+    private async Task<bool> SaveInventoryDiagnosticsAsync(JsonObject? data, bool experience = false)
     {
         if (data?["report"] is not JsonObject report || report["cases"] is not JsonArray)
             throw new InvalidDataException("材料诊断格式错误。");
@@ -345,7 +346,7 @@ public partial class MainWindow : Window
         if (Encoding.UTF8.GetByteCount(json) > 16 * 1024 * 1024)
             throw new InvalidDataException("材料诊断文件过大。");
         Directory.CreateDirectory(_dataDir);
-        var file = Path.Combine(_dataDir, "inventory-diagnostics.json");
+        var file = Path.Combine(_dataDir, experience ? "experience-diagnostics.json" : "inventory-diagnostics.json");
         await File.WriteAllTextAsync(file + ".tmp", json);
         File.Move(file + ".tmp", file, true);
         return true;

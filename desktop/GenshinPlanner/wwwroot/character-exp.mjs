@@ -54,3 +54,6 @@ export function characterExperience(entries,inventory){
   const lack=total-covered,usedUnits=used.reduce((sum,n,k)=>sum+n*unit[k],0);
   return {total,covered,lack,used,mora:(usedUnits+lack)*200};
 }
+
+// Display integer Hero's Wit equivalents without concealing a positive shortage.
+export function experienceBookProgress({total,lack}){const required=Math.ceil(total/20),missing=Math.ceil(lack/20);return {required,covered:Math.max(0,required-missing),missing};}

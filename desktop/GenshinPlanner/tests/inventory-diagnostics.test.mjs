@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildDiagnosticCases,captureDiagnosticResponse,weaponMatchesFamily,DIAGNOSTIC_FAMILY_IDS} from '../wwwroot/inventory-diagnostics.mjs';
+import {buildDiagnosticCases,captureDiagnosticResponse,weaponMatchesFamily,DIAGNOSTIC_FAMILY_IDS,captureExperienceObservation} from '../wwwroot/inventory-diagnostics.mjs';
 const avatars=Array.from({length:24},(_,i)=>({id:10000020+i,weapon_cat_id:i<12?10:12}));
 const snow={id:14437,name:'凝雪沉心',weapon_cat_id:10,max_level:90,familyDemand:[3,9,9,4]};
 const star={id:14525,name:'秘星典谕',weapon_cat_id:10,max_level:90,familyDemand:[5,14,14,6]};
@@ -44,3 +44,5 @@ test('记录原始材料字段，排除账号和凭证字段',()=>{
  assert.equal(result.familyRows[0].available[0].num,42);
  assert.ok(!JSON.stringify(result).includes('secret'));assert.ok(!JSON.stringify(result).includes('123456789'));
 });
+
+test('experience diagnostic retains raw material evidence without account credentials',()=>{const response={data:{has_user_info:true,uid:'123456789',overall_consume:[{id:104003,num:100,lack_num:20,name:'大英雄的经验',cookie:'secret'},{id:202,num:123,lack_num:0}],available_material:[{id:104001,num:5},{id:104002,num:8}]}};const result=captureExperienceObservation(response,[{avatar_level_current:1,avatar_level_target:90},{avatar_level_current:1,avatar_level_target:1,weapon:{id:1}}]);assert.deepEqual(result.characterLevelRanges,{'1→90':1,'1→1':1});assert.deepEqual(result.overall_consume,[{id:104003,name:'大英雄的经验',num:100,lack_num:20}]);assert.deepEqual(result.available_material,[{id:104001,num:5},{id:104002,num:8}]);assert.ok(!JSON.stringify(result).includes('secret'));assert.ok(!JSON.stringify(result).includes('123456789'));});

@@ -120,6 +120,7 @@ export function installMiyoushePanel(bridge,options){
       const result=await api.syncInventory(binding.accountId,binding.uid,binding.region,progress,options.loadInventoryProfile);
       if(options.getPlanningId()!==planningId||!sameMysBinding(binding,options.getBinding()))throw Error('查询期间规划账号或绑定发生变化。');
       await options.apply(result);
+      if(result.experienceReport){try{await bridge('mys.experience-diagnostics.save',{report:result.experienceReport});}catch(error){console.warn('经验书诊断保存失败',error);}}
       const min=result.materials.filter(m=>m.minimum).length;
       const summary=`库存已同步 · ${result.materials.length-min} 种确定 / ${min} 种下限 / ${result.unresolved.length} 种未知`;
       options.setStatus(summary,'success');options.toast(summary);

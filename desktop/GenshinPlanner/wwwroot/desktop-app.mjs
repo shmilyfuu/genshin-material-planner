@@ -1,4 +1,4 @@
-import {ASC_MIN,ASC_MAX,EXPERIENCE_BOOKS} from './character-exp.mjs';
+import {ASC_MIN,ASC_MAX,EXPERIENCE_BOOKS,experienceBookProgress} from './character-exp.mjs';
 import {createWaitTasks} from './wait-tasks.mjs';
 import {CHAR_LEVEL_LABELS, weaponMaxAscension, cloneDefaultState, normalizeState, safeEval} from './core.mjs';
 import {
@@ -832,8 +832,8 @@ function renderResults(){
       const img=document.createElement('img');img.alt='角色经验（折合大英雄的经验）';img.src=itemIconUrl(104003);image.append(img);
       const unknown=state.inventoryMode==='synced'&&EXPERIENCE_BOOKS.some(b=>!Object.hasOwn(inv,String(b.id))||state.syncedInventoryMinimum?.[b.id]);
       const quantity=document.createElement('span');quantity.className='result-quantity '+(exp.lack===0?'satisfied':unknown?'unknown':'shortage');
-      const fmt=n=>String(n/20);quantity.textContent=(unknown&&exp.lack?'≥':'')+fmt(exp.covered)+'/'+fmt(exp.total);
-      tile.title=['角色经验（折合大英雄的经验）','需求：'+(exp.total*1000)+' 经验','现有库存可覆盖：'+(exp.covered*1000)+' 经验','剩余经验缺口：'+(exp.lack*1000)+' 经验','建议使用：'+EXPERIENCE_BOOKS.map((b,i)=>b.name+' × '+exp.used[i]).join('、'),'升级摩拉估算：'+exp.mora,'按当前等级初始经验计算；各突破阶段单独处理。',unknown?'部分同步经验书库存未知，请核对手动背包。':''].filter(Boolean).join('\n');
+      const books=experienceBookProgress(exp);quantity.textContent=(unknown&&exp.lack?'≥':'')+books.covered+'/'+books.required;
+      tile.title=['角色经验（折合大英雄的经验）','需求：'+(exp.total*1000)+' 经验','现有库存可覆盖：'+(exp.covered*1000)+' 经验','剩余经验缺口：'+(exp.lack*1000)+' 经验（折合 '+books.missing+' 本大英雄的经验）','建议使用：'+EXPERIENCE_BOOKS.map((b,i)=>b.name+' × '+exp.used[i]).join('、'),'升级摩拉估算：'+exp.mora,'按当前等级初始经验计算；各突破阶段单独处理。',unknown?'部分同步经验书库存未知，请核对手动背包。':''].filter(Boolean).join('\n');
       tile.append(image,quantity);grid.append(tile);
     }
     if(grid.childElementCount){grid.append(...[...grid.children].sort((x,y)=>Number(x.dataset.order)-Number(y.dataset.order)));section.append(grid);}

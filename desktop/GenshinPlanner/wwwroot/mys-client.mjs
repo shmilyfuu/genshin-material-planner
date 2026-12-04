@@ -1,6 +1,6 @@
 import {buildInventoryRequests} from './mys-inventory.mjs';
 import {readInventoryObservation,buildRecoveryCatalog,recoverMaterialFamily,recoverInventory,buildFamilyProbe} from './inventory-recovery.mjs';
-import {buildDiagnosticCases,captureDiagnosticResponse,weaponMatchesFamily,DIAGNOSTIC_FAMILY_IDS,DIAGNOSTIC_KNOWN_NAMES} from './inventory-diagnostics.mjs';
+import {buildDiagnosticCases,captureDiagnosticResponse,weaponMatchesFamily,DIAGNOSTIC_FAMILY_IDS,DIAGNOSTIC_KNOWN_NAMES,EXPERIENCE_DIAGNOSTIC_IDS,captureExperienceObservation} from './inventory-diagnostics.mjs';
 'use strict';
 
 function add32(a, b) {
@@ -520,12 +520,13 @@ async function syncInventory(accountId,uid,region,progress,loadProfile){
   const catalog=buildRecoveryCatalog(avatars,weapons,profiles);
   if(!catalog.families.length)throw Error('未能识别材料系列，请刷新游戏资料后重试。');
   const observations=[],requestKeys=new Set(),probeErrors=[];
+  const experienceReport={schema:1,startedAt:new Date().toISOString(),materialIds:[...EXPERIENCE_DIAGNOSTIC_IDS],cases:[]};
   let requests=0;
   const request=async items=>{
     const key=JSON.stringify(items);
     if(requestKeys.has(key))return;
     const response=await mysCalcPost('/v3/batch_compute',{items,uid,region,lang:'zh-cn'},cookie,headers);
-    observations.push(readInventoryObservation(response));requestKeys.add(key);requests++;
+    observations.push(readInventoryObservation(response));experienceReport.cases.push(captureExperienceObservation(response,items));requestKeys.add(key);requests++;
   };
   let completed=0;
   for(const batch of plan.batches){
@@ -556,11 +557,13 @@ async function syncInventory(accountId,uid,region,progress,loadProfile){
     }
   }
   const recovered=recoverInventory(catalog,observations);
+  for(const materialId of EXPERIENCE_DIAGNOSTIC_IDS)if(!recovered.materials.some(row=>row.id===materialId)&&!recovered.unresolved.includes(materialId))recovered.unresolved.push(materialId);
+  experienceReport.finishedAt=new Date().toISOString();
   const latest=await mysReadAccounts();
   if(latest.entries[id]?.stoken!==account.stoken)throw Error('查询期间登录账号发生变化。');
   if(!recovered.materials.length)throw Error('米游社未返回可确认的材料库存。');
   return {uid,region,replace:true,materials:recovered.materials,characterCount:plan.characterCount,weaponCount:plan.weaponCount,
-    batches:requests,unresolved:recovered.unresolved,conflicts:recovered.conflicts,profileFailures,probeErrors};
+    batches:requests,unresolved:recovered.unresolved,conflicts:recovered.conflicts,profileFailures,probeErrors,experienceReport};
 }
 async function diagnoseInventory(accountId,uid,region,progress,loadProfile){
   const roles=await mysBoundRoles(accountId);
