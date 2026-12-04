@@ -199,6 +199,7 @@ public partial class MainWindow : Window
                 "app.closeReady" => CompleteClose(data),
                 "update.check" => await _updates.CheckAsync(),
                 "update.install" => await _updates.PrepareAsync(data?["version"]?.GetValue<string>() ?? "", ReportUpdateProgress),
+                "update.switchSource" => await _updates.SwitchSourceAsync(),
                 "ui.layout.load" => ReadLayout(),
                 "ui.layout.save" => SaveColumns(data),
                 "storage.load" => await LoadStateAsync(),

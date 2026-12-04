@@ -40,6 +40,15 @@ internal static class UpdateSourceTests
     }
     internal static async Task RunAsync()
     {
+        var slow = new UpdateHost.DownloadSpeedMonitor();
+        Require(!slow.Observe(100,19,60_000_000),"Slow prompt fired before measurement window");
+        Require(slow.Observe(2_000_000,20,60_000_000),"Persistent slow download not detected");
+        Require(!slow.Observe(3_000_000,40,60_000_000),"Slow prompt repeated");
+        var fast = new UpdateHost.DownloadSpeedMonitor();
+        Require(!fast.Observe(20_000_000,20,60_000_000),"Fast download triggered prompt");
+        Require(fast.Observe(21_000_000,40,60_000_000),"New slow interval not detected");
+        var nearEnd = new UpdateHost.DownloadSpeedMonitor();
+        Require(!nearEnd.Observe(2_000_000,20,3_000_000),"Short remaining download triggered prompt");
         var current = new Version(0,6,2);
         var calls = new List<string>();
         using (var http = new HttpClient(new Handler(uri => {calls.Add(uri.Host);return Json(new[] { Release(false) });})))

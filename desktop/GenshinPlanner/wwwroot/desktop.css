@@ -81,7 +81,10 @@ button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.
 .status-secondary{font-size:10px;color:var(--muted);min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .status-secondary:empty{display:none}.asset-status{font-size:10px;color:var(--muted);min-width:0;flex:0 1 auto;max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.asset-status[data-tone="error"]{color:#e29a96}.asset-status[data-tone="busy"]{color:var(--gold)}.asset-status:empty{display:none}
 @keyframes status-pulse{from{opacity:.4}to{opacity:1}}
-.update-progress[hidden]{display:none}
+.update-progress[hidden],.update-slow[hidden]{display:none}
+.update-slow{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.update-slow p{margin:0;color:var(--text);font-size:12px;line-height:1.6}
+.update-slow .modal-actions{margin-top:8px}
 .update-progress{display:grid;gap:7px;margin:16px 0 8px}
 .update-progress-label{display:flex;justify-content:space-between;gap:12px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .update-progress-label:first-child{color:var(--text)}

@@ -23,10 +23,46 @@ internal sealed class UpdateHost
     private static readonly Regex StagePattern = new(@"^\.planner-update-[0-9a-f]{32}$", RegexOptions.CultureInvariant);
     private Release? _candidate;
     private bool _preparing;
+    private DownloadAttempt? _downloadAttempt;
+
+    private sealed class DownloadAttempt(Release release, CancellationTokenSource cancellation)
+    {
+        internal Release Release { get; } = release;
+        internal CancellationTokenSource Cancellation { get; } = cancellation;
+        internal Release? Alternate { get; set; }
+        internal bool Checking { get; set; }
+    }
+    private sealed class SourceSwitchException(Release alternate) : OperationCanceledException("用户切换下载线路。")
+    {
+        internal Release Alternate { get; } = alternate;
+    }
+
+    internal sealed class DownloadSpeedMonitor
+    {
+        internal const double WindowSeconds = 20;
+        internal const double MinimumBytesPerSecond = 512 * 1024;
+        internal const double MinimumRemainingSeconds = 60;
+        private long _previousBytes;
+        private double _previousTime;
+        private bool _reported;
+
+        internal bool Observe(long bytes, double seconds, long total)
+        {
+            if (_reported || seconds - _previousTime < WindowSeconds) return false;
+            var speed = Math.Max(0, bytes - _previousBytes) / (seconds - _previousTime);
+            _previousBytes = bytes;
+            _previousTime = seconds;
+            if (total <= bytes || speed >= MinimumBytesPerSecond ||
+                (speed > 0 && (total - bytes) / speed <= MinimumRemainingSeconds)) return false;
+            _reported = true;
+            return true;
+        }
+    }
 
     internal sealed record Release(Version Version, string ZipUrl, string HashUrl, long Size, string Notes, bool GitCode,
         string? Digest = null, string? HashDigest = null);
-    internal sealed record Progress(string phase, long completed = 0, long total = 0, double bytesPerSecond = 0);
+    internal sealed record Progress(string phase, long completed = 0, long total = 0, double bytesPerSecond = 0,
+        string source = "", bool slow = false, bool canSwitch = false);
 
     static UpdateHost()
     {
@@ -184,7 +220,8 @@ internal sealed class UpdateHost
             size, notes[..Math.Min(notes.Length, 12000)], gitcode, AssetDigest(zip), AssetDigest(checksum));
     }
 
-    private static async Task DownloadAsync(string url, string path, long limit, CancellationToken token, Action<Progress>? progress = null)
+    private static async Task DownloadAsync(string url, string path, long limit, CancellationToken token, Action<Progress>? progress = null,
+        string sourceName = "", bool allowSwitch = false)
     {
         using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         connectTimeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -201,7 +238,8 @@ internal sealed class UpdateHost
         var watch = Stopwatch.StartNew();
         double previousTime = 0;
         long expectedLength = response.Content.Headers.ContentLength ?? (limit < MaxPackageSize ? limit : 0);
-        progress?.Invoke(new Progress("download", 0, expectedLength));
+        var speedMonitor = new DownloadSpeedMonitor();
+        progress?.Invoke(new Progress("download", 0, expectedLength, source: sourceName, canSwitch: allowSwitch));
         while (true)
         {
             using var idleTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -214,13 +252,52 @@ internal sealed class UpdateHost
             double now = watch.Elapsed.TotalSeconds;
             if (now - previousTime >= .2 || total == expectedLength)
             {
-                progress?.Invoke(new Progress("download", total, expectedLength, (total - previous) / Math.Max(.001, now - previousTime)));
+                bool slow = allowSwitch && speedMonitor.Observe(total, now, expectedLength);
+                progress?.Invoke(new Progress("download", total, expectedLength, (total - previous) / Math.Max(.001, now - previousTime),
+                    sourceName, slow, allowSwitch));
                 previous = total; previousTime = now;
             }
         }
         if (expectedLength > 0 && response.Content.Headers.ContentLength is not null && total != expectedLength)
             throw new InvalidDataException("更新文件下载不完整。");
-        progress?.Invoke(new Progress("download", total, total));
+        progress?.Invoke(new Progress("download", total, total, source: sourceName));
+    }
+
+    private static string SourceName(Release release) => release.GitCode ? "GitCode" : "GitHub";
+
+    private static Release MatchFallback(Release original, Release alternate)
+    {
+        if (original.Version != alternate.Version || original.GitCode == alternate.GitCode)
+            throw new InvalidDataException("备用线路未提供相同版本。");
+        if (original.Digest is not null && alternate.Digest is not null
+            && !original.Digest.Equals(alternate.Digest, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("两条更新线路的版本校验值不一致。");
+        if (original.Size > 0 && alternate.Size > 0 && original.Size != alternate.Size)
+            throw new InvalidDataException("两条更新线路的文件大小不一致。");
+        return alternate with { Digest = original.Digest ?? alternate.Digest };
+    }
+
+    public async Task<bool> SwitchSourceAsync()
+    {
+        var attempt = _downloadAttempt;
+        if (attempt is null || attempt.Checking || attempt.Cancellation.IsCancellationRequested) return false;
+        attempt.Checking = true;
+        try
+        {
+            var alternate = await FindReleaseAsync(Http, !attempt.Release.GitCode, CurrentVersion, attempt.Release.Version)
+                ?? throw new InvalidDataException("备用线路未提供目标版本。");
+            alternate = MatchFallback(attempt.Release, alternate);
+            if (_downloadAttempt != attempt || attempt.Cancellation.IsCancellationRequested) return false;
+            attempt.Alternate = alternate;
+            attempt.Cancellation.Cancel();
+            return true;
+        }
+        catch (Exception error) when (IsRemoteFailure(error))
+        {
+            if (_downloadAttempt != attempt || attempt.Cancellation.IsCancellationRequested) return false;
+            throw new InvalidOperationException("备用线路暂不可用，当前下载继续进行：" + error.Message, error);
+        }
+        finally { attempt.Checking = false; }
     }
 
     public async Task<bool> PrepareAsync(string requestedVersion, Action<Progress>? progress = null)
@@ -241,20 +318,21 @@ internal sealed class UpdateHost
             Directory.CreateDirectory(stage);
             var package = Path.Combine(stage, "package.zip");
             var checksum = Path.Combine(stage, "package.sha256");
-            try { await DownloadVerifiedAsync(release, package, checksum, progress); }
+            try { await DownloadVerifiedAsync(release, package, checksum, progress, allowSwitch: true); }
             catch (Exception primary) when (IsRemoteFailure(primary))
             {
                 File.Delete(package);
                 File.Delete(checksum);
-                progress?.Invoke(new Progress(release.GitCode ? "fallback-github" : "fallback-gitcode"));
+                var manual = primary as SourceSwitchException;
+                progress?.Invoke(new Progress(manual is null
+                    ? (release.GitCode ? "fallback-github" : "fallback-gitcode")
+                    : (release.GitCode ? "switch-github" : "switch-gitcode")));
                 try
                 {
-                    var fallback = await FindReleaseAsync(Http, !release.GitCode, CurrentVersion, release.Version)
-                        ?? throw new InvalidDataException("备用线路未提供目标版本。");
-                    if (release.Digest is not null && fallback.Digest is not null
-                        && !release.Digest.Equals(fallback.Digest, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("两条更新线路的版本校验值不一致。");
-                    await DownloadVerifiedAsync(fallback with { Digest = release.Digest ?? fallback.Digest }, package, checksum, progress);
+                    var fallback = manual?.Alternate ?? MatchFallback(release,
+                        await FindReleaseAsync(Http, !release.GitCode, CurrentVersion, release.Version)
+                        ?? throw new InvalidDataException("备用线路未提供目标版本。"));
+                    await DownloadVerifiedAsync(fallback, package, checksum, progress);
                 }
                 catch (Exception secondary) when (IsRemoteFailure(secondary))
                 {
@@ -304,9 +382,11 @@ internal sealed class UpdateHost
         }
     }
 
-    private static async Task DownloadVerifiedAsync(Release release, string package, string checksum, Action<Progress>? progress)
+    private async Task DownloadVerifiedAsync(Release release, string package, string checksum, Action<Progress>? progress,
+        bool allowSwitch = false)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        progress?.Invoke(new Progress("connect", source: SourceName(release)));
         await DownloadAsync(release.HashUrl, checksum, 1024, timeout.Token);
         var checksumBytes = await File.ReadAllBytesAsync(checksum, timeout.Token);
         if (release.HashDigest is not null && !Convert.ToHexString(SHA256.HashData(checksumBytes)).Equals(release.HashDigest, StringComparison.OrdinalIgnoreCase))
@@ -316,7 +396,22 @@ internal sealed class UpdateHost
             throw new InvalidDataException("SHA256 校验文件格式无效。");
         if (release.Digest is not null && !expected.Equals(release.Digest, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("更新包校验值与发布清单不符。");
-        await DownloadAsync(release.ZipUrl, package, release.Size > 0 ? release.Size : MaxPackageSize, timeout.Token, progress);
+        using var downloadCancellation = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var attempt = allowSwitch ? new DownloadAttempt(release, downloadCancellation) : null;
+        _downloadAttempt = attempt;
+        try
+        {
+            await DownloadAsync(release.ZipUrl, package, release.Size > 0 ? release.Size : MaxPackageSize,
+                downloadCancellation.Token, progress, SourceName(release), allowSwitch);
+        }
+        catch (OperationCanceledException) when (attempt?.Alternate is not null)
+        {
+            throw new SourceSwitchException(attempt.Alternate);
+        }
+        finally
+        {
+            if (_downloadAttempt == attempt) _downloadAttempt = null;
+        }
         var actualSize = new FileInfo(package).Length;
         if (actualSize <= 0 || (release.Size > 0 && actualSize != release.Size))
             throw new InvalidDataException("更新包下载不完整。");

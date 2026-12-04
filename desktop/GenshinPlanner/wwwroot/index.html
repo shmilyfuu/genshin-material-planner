@@ -106,6 +106,10 @@
     <h2 id="updateTitle">发现新版本</h2><p id="updateVersions"></p>
     <div id="updateNotes" class="update-notes"></div>
     <div class="update-progress" id="updateProgress" hidden><div class="update-progress-label"><span id="updatePhase"></span><span id="updatePercent"></span></div><progress id="updateBar" max="100" aria-label="更新进度"></progress><div class="update-progress-label"><span id="updateBytes"></span><span id="updateSpeed"></span></div></div>
+    <div class="update-slow" id="updateSlow" hidden>
+      <p id="updateSlowMessage" role="status"></p>
+      <div class="modal-actions"><button id="updateContinueSource" type="button">继续下载</button><button id="updateSwitchSource" type="button">切换线路</button></div>
+    </div>
     <p id="updateStatus" role="status">更新完成后程序将自动重启，本地规划与账号数据将保留。</p>
     <div class="modal-actions"><button id="updateLater" type="button">稍后更新</button><button id="updateInstall" class="primary-btn" type="button">立即更新</button></div>
   </div>

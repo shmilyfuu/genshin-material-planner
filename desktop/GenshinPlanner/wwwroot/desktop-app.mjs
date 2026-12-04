@@ -98,7 +98,7 @@ async function bridge(type,params={}){
 
 let state=normalizeState(cloneDefaultState());
 let mysPanel=null;
-let updateCandidate=null,updateChecking=false,updateInstalling=false;
+let updateCandidate=null,updateChecking=false,updateInstalling=false,updateSlowGeneration=0;
 let characterList=[],weaponList=[];
 let profiles=new Map();
 let listVersion={live:'',latest:''};
@@ -1315,10 +1315,41 @@ async function checkUpdate(manual=false){
   }catch(e){taskStatus('update','检查更新失败：'+e.message,'error');}
   finally{updateChecking=false;$('checkUpdateButton').disabled=false;waiting?.end();}
 }
+function hideUpdateSlow(){
+  updateSlowGeneration++;
+  $('updateSlow').hidden=true;
+  $('updateContinueSource').disabled=false;
+  $('updateSwitchSource').disabled=false;
+}
+function showUpdateSlow(source){
+  if(!$('updateSlow').hidden)return;
+  const alternate=source==='GitCode'?'GitHub':'GitCode';
+  $('updateSlowMessage').textContent=source+' 下载持续低速，是否切换到 '+alternate+'？切换后需要重新下载。';
+  $('updateSwitchSource').textContent='切换 '+alternate;
+  $('updateSlow').hidden=false;
+}
+async function switchUpdateSource(){
+  if(!updateInstalling||$('updateSlow').hidden||$('updateSwitchSource').disabled)return;
+  const generation=updateSlowGeneration;
+  $('updateSwitchSource').disabled=true;$('updateContinueSource').disabled=true;
+  $('updateSlowMessage').textContent='正在检查备用线路，当前下载继续进行…';
+  try{
+    const switched=await bridge('update.switchSource');
+    if(generation!==updateSlowGeneration)return;
+    if(switched)hideUpdateSlow();
+    else hideUpdateSlow();
+  }catch(error){
+    if(generation!==updateSlowGeneration)return;
+    $('updateSlowMessage').textContent=error.message;
+    $('updateSwitchSource').disabled=false;$('updateContinueSource').disabled=false;
+  }
+}
 function renderUpdateProgress(progress){
   if(!updateInstalling||!progress)return;
-  const {phase,completed=0,total=0,bytesPerSecond=0}=progress;
-  const labels={prepare:'正在准备更新','fallback-gitcode':'GitHub 下载失败，正在切换 GitCode','fallback-github':'GitCode 下载失败，正在切换 GitHub',download:'正在下载更新包',verify:'正在校验更新包',extract:'正在解压更新文件',handoff:'正在启动安装进程'};
+  const {phase,completed=0,total=0,bytesPerSecond=0,source='',slow=false,canSwitch=false}=progress;
+  const labels={prepare:'正在准备更新',connect:'正在连接 '+source,'fallback-gitcode':'GitHub 下载失败，正在切换 GitCode','fallback-github':'GitCode 下载失败，正在切换 GitHub','switch-gitcode':'正在切换 GitCode','switch-github':'正在切换 GitHub',download:'正在通过 '+source+' 下载更新包',verify:'正在校验更新包',extract:'正在解压更新文件',handoff:'正在启动安装进程'};
+  if(phase!=='download'||!canSwitch){if(!$('updateSlow').hidden)hideUpdateSlow();}
+  else if(slow)showUpdateSlow(source);
   const label=labels[phase]||'正在更新';
   $('updateProgress').hidden=false;$('updateTitle').textContent='正在更新';
   $('updatePhase').textContent=label;
@@ -1328,19 +1359,19 @@ function renderUpdateProgress(progress){
   $('updatePercent').textContent=known?percent+'%':'';
   const mb=n=>(n/1048576).toFixed(1)+' MB';
   $('updateBytes').textContent=known?mb(completed)+' / '+mb(total):'';
-  $('updateSpeed').textContent=phase==='download'&&bytesPerSecond>0?mb(bytesPerSecond)+'/s':'';
+  $('updateSpeed').textContent=phase==='download'&&bytesPerSecond>0?(bytesPerSecond<1048576?(bytesPerSecond/1024).toFixed(0)+' KB/s':mb(bytesPerSecond)+'/s'):'';
   $('updateStatus').textContent='更新完成后程序将自动重启，本地规划与账号数据将保留。';
   taskStatus('update',label+(known?' · '+percent+'%':''));
 }
 async function installUpdate(){
   if(updateInstalling||!updateCandidate||mysPanel?.isBusy())return;
-  updateInstalling=true;$('updateLater').disabled=true;$('updateInstall').disabled=true;
+  updateInstalling=true;hideUpdateSlow();$('updateLater').disabled=true;$('updateInstall').disabled=true;
   renderUpdateProgress({phase:'prepare'});
   try{
     await flushSave();
     await bridge('update.install',{version:updateCandidate.latest});
     renderUpdateProgress({phase:'handoff'});
-  }catch(e){$('updateProgress').hidden=true;$('updateStatus').textContent='更新失败：'+e.message;taskStatus('update','更新失败：'+e.message,'error');$('updateLater').disabled=false;$('updateInstall').disabled=false;updateInstalling=false;}
+  }catch(e){hideUpdateSlow();$('updateProgress').hidden=true;$('updateStatus').textContent='更新失败：'+e.message;taskStatus('update','更新失败：'+e.message,'error');$('updateLater').disabled=false;$('updateInstall').disabled=false;updateInstalling=false;}
 }
 function installCompactStripScroll(){
   for(const id of ['calendarDays','activeGoals']){
@@ -1361,6 +1392,8 @@ async function start(){
   $('checkUpdateButton').onclick=()=>void checkUpdate(true);
   $('updateLater').onclick=()=>{if(!updateInstalling)$('updateModal').hidden=true;};
   $('updateInstall').onclick=()=>void installUpdate();
+  $('updateContinueSource').onclick=hideUpdateSlow;
+  $('updateSwitchSource').onclick=()=>void switchUpdateSource();
   if(host){try{$('appVersion').textContent='v'+await bridge('app.version');}catch(e){toast('版本读取失败：'+e.message);}}
   $('modalCancel').onclick=()=>closeModal(false);$('modalConfirm').onclick=()=>closeModal(true);
   $('modalInput').onkeydown=e=>{if(e.key==='Enter')closeModal(true);};
