@@ -196,7 +196,9 @@ test('低星武器四次突破、材料识别及需求数量',()=>{
    const r=calculateMultiPlan([{plan,weaponProfile:profile}],{});
    assert.equal(r.incomplete.length,0);assert.equal(r.unavailable.length,0);
    const counts=Object.fromEntries(r.materials.map(x=>[x.id,x.count]));
-   assert.equal(counts[202],mora);
+   assert.deepEqual(plan.config.weapLevel,[1,70]);
+   assert.equal(counts[202],mora+[72080,108080][rank-1]);
+   assert.equal(r.weaponExperience.mora,[72080,108080][rank-1]);
    for(const [start,expected] of [[3101,gems],[3201,a],[3301,b]])assert.deepEqual(expected.map((_,i)=>counts[start+i]),expected);
  }
 });
