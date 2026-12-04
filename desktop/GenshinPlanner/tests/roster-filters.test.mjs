@@ -65,3 +65,5 @@ test('等级选择器共用四列布局和联动逻辑',()=>{
  assert.ok(js.includes('setGoalRangeValue(goal.config,key,side'));
  assert.ok(css.includes('grid-template-columns:48px 24px 12px 24px'));
 });
+
+test('chooser filters wrap by available width and app identity is text only',()=>{const base=new URL('../wwwroot/',import.meta.url),css=readFileSync(new URL('desktop.css',base),'utf8'),html=readFileSync(new URL('index.html',base),'utf8');assert.ok(css.includes('.goal-window-grid .filter-area{flex-wrap:wrap;'));assert.ok(!css.includes('.goal-window-grid .filter-area{flex-wrap:nowrap'));assert.ok(!html.includes('class="app-mark"'));});

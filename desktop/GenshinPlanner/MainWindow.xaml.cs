@@ -199,6 +199,7 @@ public partial class MainWindow : Window
                 "storage.load" => await LoadStateAsync(),
                 "storage.save" => await SaveStateAsync(data),
                 "data.fetch" => await FetchNanokaAsync(data),
+                "data.lunaris" => await FetchLunarisAsync(data),
                 "mys.storage.load" => await _mys.LoadAsync(data),
                 "mys.storage.save" => await _mys.SaveAsync(data),
                 "mys.request" => await _mys.RequestAsync(data),
@@ -420,6 +421,28 @@ public partial class MainWindow : Window
             return body.ContainsKey("materials") || body.ContainsKey("upgrade_materials");
         }
         var result = await _resourceCache.ReadAsync(Http, path.TrimStart('/'), file, mode, age, Valid);
+        return new JsonObject { ["data"] = JsonNode.Parse(result.Content), ["source"] = result.Source, ["hash"] = result.Hash };
+    }
+
+    private static readonly HttpClient LunarisHttp = new() { BaseAddress = new Uri("https://api.lunaris.moe/"), Timeout = TimeSpan.FromSeconds(12) };
+    private async Task<JsonNode> FetchLunarisAsync(JsonObject? data)
+    {
+        var path = data?["path"]?.GetValue<string>() ?? "";
+        if (!Regex.IsMatch(path, @"^/data/(?:version\.json|\d+\.\d+(?:\.\d+)?/(?:(?:charlist|weaponlist|materiallist)\.json|chs/char/\d+\.json))$"))
+            throw new InvalidOperationException("Lunaris 资料路径无效。");
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path))).ToLowerInvariant();
+        var file = Path.Combine(_dataDir, "LunarisCache", hash + ".json");
+        var mode = data?["mode"]?.GetValue<string>() ?? "normal";
+        bool Valid(string content)
+        {
+            if (JsonNode.Parse(content) is not JsonObject root || root.Count == 0 || root.ContainsKey("error")) return false;
+            if (path == "/data/version.json")
+                return root["version"] is JsonValue version && version.TryGetValue<string>(out var v) && Regex.IsMatch(v, @"^\d+\.\d+(?:\.\d+)?$");
+            if (path.Contains("/chs/char/"))
+                return root["info"] is JsonObject && root["ascension"] is JsonObject && root["skills"] is JsonObject;
+            return root.Any(e => Regex.IsMatch(e.Key, @"^\d+$") && e.Value is JsonObject);
+        }
+        var result = await _resourceCache.ReadAsync(LunarisHttp, path.TrimStart('/'), file, mode, TimeSpan.FromHours(24), Valid);
         return new JsonObject { ["data"] = JsonNode.Parse(result.Content), ["source"] = result.Source, ["hash"] = result.Hash };
     }
 

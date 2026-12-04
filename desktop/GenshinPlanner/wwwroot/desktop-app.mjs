@@ -1,3 +1,4 @@
+import {lunarisVersion,olderGameVersion,lunarisCatalog,lunarisCharacter,lunarisWeapon} from './lunaris.mjs';
 import {WEAPON_ORES,weaponOreProgress} from './weapon-exp.mjs';
 import {ASC_MIN,ASC_MAX,EXPERIENCE_BOOKS,experienceBookProgress} from './character-exp.mjs';
 import {createWaitTasks} from './wait-tasks.mjs';
@@ -993,13 +994,63 @@ async function loadCatalog(mode,strict=false){
   const release=await loadReleaseMetadata(mode);
   return {versions,characters:attachReleaseDates(chars,'character',release.characterDates,release.bannerIndex),weapons:attachReleaseDates(weapons,'weapon',release.weaponDates,release.bannerIndex),read};
 }
-async function loadGoalProfile(plan,read,characters=characterList,weapons=weaponList,strict=false){
+function lunarisReader(mode,strict=false){
+ const requests=new Map();
+ return path=>{
+   if(!requests.has(path))requests.set(path,bridge('data.lunaris',{path,mode}).then(r=>{if(strict&&r.source==='stale-cache')throw Error('Lunaris 资料暂时无法校验');return r.data;}));
+   return requests.get(path);
+ };
+}
+async function readProfile(kind,row,read,lread){
+ if(row.provider==='lunaris'){
+   const base='/data/'+row.version;
+   const items=await lread(base+'/materiallist.json');
+   if(kind==='character')return lunarisCharacter(await lread(base+'/chs/char/'+row.id+'.json'),row,items);
+   const weapons=await lread(base+'/weaponlist.json');return lunarisWeapon(weapons[row.id],row,items);
+ }
+ const raw=await read('/gi/'+encodeURIComponent(row.version)+'/zh/'+kind+'/'+row.id+'.json');
+ return kind==='character'?parseCharacterDetail(raw,row):parseWeaponDetail(raw,row);
+}
+async function loadLunarisSnapshot(mode,strict=false){
+ const lread=lunarisReader(mode,strict),read=dataReader('local');
+ const version=lunarisVersion(await lread('/data/version.json'));
+ if(listVersion.latest&&olderGameVersion(version,listVersion.latest))throw Error('Lunaris 游戏版本早于本地资料');
+ const base='/data/'+version;
+ const [chars,weaps,items,release]=await Promise.all([lread(base+'/charlist.json'),lread(base+'/weaponlist.json'),lread(base+'/materiallist.json'),loadReleaseMetadata('prefer')]);
+ if(!Object.keys(items).length)throw Error('Lunaris 材料目录为空');
+ function merge(raw,kind,previous){
+   const rows=attachReleaseDates(lunarisCatalog(raw,kind,version),kind,kind==='character'?release.characterDates:release.weaponDates,release.bannerIndex);
+   const map=new Map(previous.map(row=>[row.id,row]));
+   for(const row of rows){
+     const old=map.get(row.id);
+     // The Lunaris version list does not certify live versus preview. Retain known tags and release dates.
+     map.set(row.id,{...row,sourceTag:old?.sourceTag||'',releaseDate:row.releaseDate||old?.releaseDate||''});
+   }
+   return [...map.values()];
+ }
+ const characters=merge(chars,'character',characterList),weapons=merge(weaps,'weapon',weaponList);
+ const selection=planSelection(),results=await Promise.all(selection.plans.map(plan=>loadGoalProfile(plan,read,characters,weapons,true,lread)));
+ for(let i=0;i<selection.plans.length;i++){
+   const plan=selection.plans[i],profile=results[i][plan.kind==='character'?'characterProfile':'weaponProfile'];
+   if(!profile)throw Error('Lunaris 当前培养目标资料不完整');
+ }
+ return {versions:{live:listVersion.live||'',latest:version},characters,weapons,read,lread,provider:'lunaris',selection,profiles:new Map(selection.plans.map((p,i)=>[p.id,results[i]]))};
+}
+async function loadOnlineSnapshot(){
+ try{return await loadSnapshot('check',true);}
+ catch(error){
+   setStatus('Nanoka 资料校验失败，正在尝试 Lunaris…','busy');
+   try{return await loadLunarisSnapshot('check',true);}
+   catch(other){throw Error('Nanoka：'+error.message+'；Lunaris：'+other.message);}
+ }
+}
+async function loadGoalProfile(plan,read,characters=characterList,weapons=weaponList,strict=false,lread=lunarisReader('normal')){
   const kind=plan.kind||goalKind(plan),src=plan.source;
   const char=kind==='character'?characters.find(x=>x.id===String(src.selectedCharacterId)):null;
   const wp=kind==='weapon'?weapons.find(x=>x.id===String(src.selectedWeaponId)):null;
   const data=await Promise.allSettled([
-    char?read('/gi/'+encodeURIComponent(char.version)+'/zh/character/'+char.id+'.json').then(r=>parseCharacterDetail(r,char)):Promise.resolve(null),
-    wp?read('/gi/'+encodeURIComponent(wp.version)+'/zh/weapon/'+wp.id+'.json').then(r=>parseWeaponDetail(r,wp)):Promise.resolve(null)
+    char?readProfile('character',char,read,lread):Promise.resolve(null),
+    wp?readProfile('weapon',wp,read,lread):Promise.resolve(null)
   ]);
   if(strict){const failed=data.find(r=>r.status==='rejected');if(failed)throw failed.reason;}
   return {characterProfile:data[0].status==='fulfilled'?data[0].value:null,weaponProfile:data[1].status==='fulfilled'?data[1].value:null};
@@ -1040,14 +1091,14 @@ async function loadLists(force=false){
     taskStatus('lists','正在读取 Nanoka 角色和武器资料…');
     try{
       let snapshot;
-      if(force)snapshot=await loadSnapshot('check',true);
+      if(force)snapshot=await loadOnlineSnapshot();
       else{
         try{snapshot=await loadSnapshot('local',true);}
-        catch{snapshot=await loadSnapshot('prefer');}
+        catch{try{snapshot=await loadSnapshot('prefer');}catch{try{snapshot=await loadLunarisSnapshot('local',true);}catch{snapshot=await loadOnlineSnapshot();}}}
       }
       if(generation!==catalogGeneration||closing)return false;
       await applyCatalog(snapshot);
-      taskStatus('lists','已载入 '+characterList.length+' 名角色、'+weaponList.length+' 类武器','success');
+      taskStatus('lists',(snapshot.provider==='lunaris'?'Lunaris 备用资料 · 正式/前瞻状态待核对 · ':'')+'已载入 '+characterList.length+' 名角色、'+weaponList.length+' 类武器','success');
       return true;
     }catch(e){if(characterList.length&&weaponList.length)taskStatus('lists','资料校验失败，继续使用本地资料','');else taskStatus('lists','资料读取失败：'+e.message,'error');toast('资料校验：'+e.message);return false;}
   });
@@ -1065,19 +1116,19 @@ async function checkCatalogInBackground(){
   const generation=catalogGeneration;
   backgroundChecking=true;renderStatus();
   try{
-    let snapshot=await loadSnapshot('check',true);
+    let snapshot=await loadOnlineSnapshot();
     while(!closing&&generation===catalogGeneration){
       if(!selectionCurrent(snapshot.selection)){
         // A different account or goal may have been selected during the network request.
         const selection=planSelection(),read=dataReader('check',true);
-        const results=await Promise.all(selection.plans.map(plan=>loadGoalProfile(plan,read,snapshot.characters,snapshot.weapons,true)));
+        const results=await Promise.all(selection.plans.map(plan=>loadGoalProfile(plan,read,snapshot.characters,snapshot.weapons,true,snapshot.lread)));
         snapshot={...snapshot,selection,profiles:new Map(selection.plans.map((p,i)=>[p.id,results[i]]))};
         continue;
       }
-      if(!snapshotChanged(snapshot)){setStatus('游戏资料已是最新','success');return;}
+      if(!snapshotChanged(snapshot)){setStatus(snapshot.provider==='lunaris'?'Lunaris 备用资料已校验 · 正式/前瞻状态待核对':'游戏资料已是最新','success');return;}
       if(!canApplyBackground()){await new Promise(resolve=>setTimeout(resolve,250));continue;}
       await withWait('lists','正在应用新游戏资料…',20,()=>applyCatalog(snapshot));
-      setStatus('游戏资料已更新','success');return;
+      setStatus(snapshot.provider==='lunaris'?'已应用 Lunaris 备用资料 · 正式/前瞻状态待核对':'游戏资料已更新','success');return;
     }
   }catch(e){if(generation===catalogGeneration&&!closing)setStatus('资料校验暂未完成，继续使用本地缓存','');}
   finally{backgroundChecking=false;renderStatus();}
@@ -1271,15 +1322,13 @@ async function start(){
     unbind:async()=>{unbindMysAccount(state);renderAccounts();await flushSave();},
     loadInventoryProfile:async(kind,entry)=>{
       const row=kind==='character'?charRow(entry.id):weaponRow(entry.id);
-      if(!row)throw Error('Nanoka 目录未匹配');
-      const response=await bridge('data.fetch',{path:`/gi/${encodeURIComponent(row.version)}/zh/${kind}/${row.id}.json`,force:false,maxAge:86400000});
-      return kind==='character'?parseCharacterDetail(response.data,row):parseWeaponDetail(response.data,row);
+      if(!row)throw Error('游戏资料目录未匹配');
+      return readProfile(kind,row,dataReader('normal'),lunarisReader('normal'));
     },
     loadDiagnosticWeapon:async weapon=>{
       const row=weaponRow(weapon.id);
-      if(!row)throw Error('Nanoka 武器目录未匹配');
-      const response=await bridge('data.fetch',{path:`/gi/${encodeURIComponent(row.version)}/zh/weapon/${row.id}.json`,force:false,maxAge:86400000});
-      return parseWeaponDetail(response.data,row);
+      if(!row)throw Error('游戏武器目录未匹配');
+      return readProfile('weapon',row,dataReader('normal'),lunarisReader('normal'));
     },
     apply:async result=>{applySyncedInventory(state,result);state.mysSyncedAt=Date.now();renderInventory();renderResults();renderCalendar();await flushSave();}});
   mysPanel.update();
