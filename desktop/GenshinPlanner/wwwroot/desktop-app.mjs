@@ -326,7 +326,7 @@ function renderGoals(){
     const obj=weaponInstance(state,goal.weaponInstanceId);
     const detail=kind==='weapon'&&obj?`Lv.${obj.level} · R${obj.refinement}${obj.location?' · '+obj.location:''}`:'';
     card.title=[objName(goal),detail,goal.enabled===false?'已暂停':''].filter(Boolean).join(' · ');
-    card.append(artwork,dragGrip());
+    card.append(dragGrip(),artwork);
     const toggle=document.createElement('button');toggle.type='button';toggle.className='goal-toggle';
     toggle.innerHTML=svg(goal.enabled===false?'play':'pause');
     toggle.title=goal.enabled===false?'恢复计算':'暂停计算';toggle.setAttribute('aria-label',toggle.title);
@@ -839,12 +839,12 @@ function renderResults(){
   const filterLabel=document.createElement('label');filterLabel.className='summary-filter';filterLabel.append(document.createTextNode('仅显示不足'));
   const filterToggle=document.createElement('button');filterToggle.type='button';filterToggle.className='result-toggle';filterToggle.setAttribute('role','switch');filterToggle.setAttribute('aria-label','仅显示不足');filterToggle.setAttribute('aria-checked',String(summaryOnlyShort));filterToggle.onclick=()=>{summaryOnlyShort=!summaryOnlyShort;renderResults();};filterLabel.append(filterToggle);
   const collapse=document.createElement('button');collapse.type='button';collapse.className='summary-collapse';collapse.innerHTML=svg('chevron');collapse.title=summaryCollapsed?'展开':'收起';collapse.setAttribute('aria-label',collapse.title);collapse.setAttribute('aria-expanded',String(!summaryCollapsed));collapse.onclick=()=>{summaryCollapsed=!summaryCollapsed;renderResults();};
-  summaryHead.append(filterLabel,collapse);summary.append(summaryHead);
+  summaryHead.prepend(collapse);summaryHead.append(filterLabel);summary.append(summaryHead);
   if(!summaryCollapsed)materials(summary,total);holder.append(summary);
   for(const entry of pending){
     const goal=entry.plan,kind=goalKind(goal),row=kind==='character'?charRow(goalObjectId(goal)):weaponRow(goalObjectId(goal));
     const card=document.createElement('section');card.className='result-goal'+(goal.enabled===false?' paused':'')+(selectedGoalId===goal.id?' selected':'');card.dataset.goalId=goal.id;
-    const head=document.createElement('header');head.className='result-goal-heading';head.append(Object.assign(document.createElement('h3'),{textContent:objName(goal)}),dragGrip(),editButton(()=>openEditor(goal),'result-edit'));
+    const head=document.createElement('header');head.className='result-goal-heading';head.append(dragGrip(),Object.assign(document.createElement('h3'),{textContent:objName(goal)}),editButton(()=>openEditor(goal),'result-edit'));
     const toggle=document.createElement('button');toggle.type='button';toggle.className='result-toggle';toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(goal.enabled!==false));toggle.title=goal.enabled===false?'恢复计算':'暂停计算';toggle.setAttribute('aria-label',toggle.title);toggle.onclick=()=>{goal.enabled=goal.enabled===false;renderAll();save();};head.append(toggle);card.append(head);
     const intro=document.createElement('div');intro.className='result-goal-intro';const art=thumb(row?.icon,objName(goal),'goal-art');art.dataset.rank=String(row?.rarity||0);intro.append(art);
     const labels=document.createElement('div');labels.className='result-levels';const cfg=goal.config,asc=kind==='character'?cfg.charAsc:cfg.weapAsc;
