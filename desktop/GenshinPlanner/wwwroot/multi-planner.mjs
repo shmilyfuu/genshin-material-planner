@@ -188,16 +188,17 @@ export function collectInventoryCatalog(entries) {
     }
     if (rows.length) sections[container].push({title,rows});
   };
-  add('basicInventory','', [{id:202,name:'摩拉'}]);
+  add('basicInventory','摩拉', [{id:202,name:'摩拉',rank:3}]);
   if(entries.some(e=>e.plan?.source?.selectedCharacterId))add('basicInventory','角色经验材料',EXPERIENCE_BOOKS);
-  for (const entry of entries) {
+  for (const entry of [...entries].sort((a,b)=>String(a.plan?.id||a.characterProfile?.id||a.weaponProfile?.id||'').localeCompare(String(b.plan?.id||b.characterProfile?.id||b.weaponProfile?.id||'')))) {
     const character=entry.characterProfile;
     const weapon=entry.weaponProfile;
     if (character) {
       const materials=character.materials || {};
-      add('basicInventory','',[
-        materials.spec,materials.boss,materials.weekly,materials.crown
-      ]);
+      add('basicInventory','区域特产',[materials.spec]);
+      add('basicInventory','首领材料',[materials.boss]);
+      add('basicInventory','周本材料',[materials.weekly]);
+      add('basicInventory','智识之冕',[materials.crown]);
       add('cultInventory','角色培养素材',materials.cult || []);
       add('talentInventory','天赋书',materials.books || []);
       add('talentInventory','角色突破石',materials.charGems || []);
@@ -208,6 +209,12 @@ export function collectInventoryCatalog(entries) {
       add('cultInventory','培养素材',materials.matA || []);
       add('cultInventory','培养素材',materials.matB || []);
     }
+  }
+  const order=['摩拉','角色经验材料','区域特产','首领材料','周本材料','智识之冕','天赋书','角色突破石','武器突破材料'];
+  for(const [key,groups] of Object.entries(sections)){
+    const priority=title=>key==='cultInventory'?0:Math.max(0,order.indexOf(title));
+    for(const group of groups)group.rows.sort((a,b)=>Number(a.id)-Number(b.id));
+    groups.sort((a,b)=>priority(a.title)-priority(b.title)||Number(a.rows[0].id)-Number(b.rows[0].id));
   }
   return sections;
 }
@@ -272,4 +279,13 @@ export function materialDisplayRows(group){
   for(let i=rows.length-1;i>0;i--){planned[i]=Math.max(0,need[i]-rows[i].stock-rows[i].lack);need[i-1]+=3*planned[i];}
   for(let i=0;i<rows.length-1;i++)actual[i+1]=Math.min(planned[i+1],Math.floor(Math.max(0,rows[i].stock+actual[i]-rows[i].count)/3));
   return rows.map((r,i)=>({...r,displayNeed:need[i],craftable:actual[i]})).filter(r=>r.displayNeed>0||r.lack>0);
+}
+
+export function formatMaterialQuantity(id,value){return String(id)==='202'&&value>=1000?String(Number((value/10000).toFixed(2)))+'万':String(value);}
+export function materialPresentation(item,{unknown=false,minimum=false}={}){
+  const {stock,displayNeed,craftable=0,lack=0}=item;
+  const status=stock>=displayNeed?'satisfied':craftable>0&&stock+craftable>=displayNeed&&lack===0?'craftable':unknown?'unknown':'shortage';
+  const prefix=minimum&&status!=='satisfied'?'≥':'';
+  const text=(unknown&&status!=='satisfied'?'—':prefix+formatMaterialQuantity(item.id,Math.min(stock,displayNeed)))+'/'+formatMaterialQuantity(item.id,displayNeed);
+  return {status,text};
 }

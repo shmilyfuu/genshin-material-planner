@@ -6,7 +6,7 @@ import {
   parseCharacterDetail, parseWeaponDetail, readManifestVersions,
   detectMergeRules, itemIconUrl
 } from './hakushin.mjs';
-import {calculateMultiPlan, collectInventoryCatalog, migrateLegacyInventory, materialContributions, materialDisplayRows} from './multi-planner.mjs';
+import {calculateMultiPlan, collectInventoryCatalog, migrateLegacyInventory, materialContributions, materialDisplayRows, materialPresentation, formatMaterialQuantity} from './multi-planner.mjs';
 import {initializePlanner,makeGoal,makeWeaponInstance,characterGoal,weaponGoal,weaponInstance,goalKind,goalObjectId,activeGoals,visibleRoster,setLink,removeWeaponInstance,weaponOrdinal,newId} from './planner-model.mjs';
 import {importGOOD,validateGOOD} from './good-import.mjs';
 import {calendarForEntries} from './calendar-days.mjs';
@@ -58,6 +58,8 @@ const iconPaths={
   pause:'<rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/>',
   play:'<path d="M7 4.5 19 12 7 19.5Z" fill="currentColor" stroke="none"/>',
   settings:'<path d="M10 2h4l.6 3 2 .9 2.6-1.5 2.4 2.4-1.5 2.6.9 2 3 .6v4l-3 .6-.9 2 1.5 2.6-2.4 2.4-2.6-1.5-2 .9-.6 3h-4l-.6-3-2-.9-2.6 1.5-2.4-2.4 1.5-2.6-.9-2L0 16v-4l3-.6.9-2L2.4 6.8l2.4-2.4 2.6 1.5 2-.9Z" transform="translate(2 0) scale(.83)" fill="currentColor" stroke="none"/><circle cx="12" cy="11.6" r="3.4" fill="#263240" stroke="none"/>',
+  grip:'<circle cx="9" cy="5" r="1.2"/><circle cx="15" cy="5" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="19" r="1.2"/><circle cx="15" cy="19" r="1.2"/>',
+  chevron:'<path d="m6 9 6 6 6-6"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   minus:'<path d="M5 12h14"/>',
   star:'<path d="m12 2 3 7 7 .5-5.5 5 1.5 7.5-6-4-6 4 1.5-7.5L2 9.5 9 9l3-7Z"/>'
@@ -301,6 +303,7 @@ function selectGoal(id){
   refreshSelection();
   if(selectedGoalId)document.querySelector('.result-goal[data-goal-id="'+selectedGoalId+'"]')?.scrollIntoView({block:'nearest'});
 }
+function dragGrip(){const grip=document.createElement('span');grip.className='goal-grip';grip.title='拖动调整顺序';grip.innerHTML=svg('grip');grip.setAttribute('aria-hidden','true');return grip;}
 function bindGoalDrag(card,id,horizontal=false){
   card.draggable=true;card.ondragstart=e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',id);card.classList.add('dragging-goal');};
   card.ondragend=()=>card.classList.remove('dragging-goal');card.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='move';};
@@ -313,7 +316,7 @@ function renderGoals(){
   const root=$('activeGoals');root.replaceChildren();
   const pending=state.plans.filter(g=>!g.completed&&goalObjectId(g));
   $('activeGoalsHeading').title=`${pending.filter(g=>g.enabled!==false).length} 项培养中 · 单击选择 · 提升按钮编辑 · 暂停后不计入缺口`;
-  if(!pending.length){root.innerHTML='<span class="empty-strip">点击角色或武器卡片的提升按钮，添加培养目标。</span>';return;}
+  if(!pending.length){root.innerHTML='<span class="empty-strip">点击添加培养，选择角色或武器。</span>';return;}
   for(const goal of pending){
     const kind=goalKind(goal),row=kind==='character'?charRow(goalObjectId(goal)):weaponRow(goalObjectId(goal));
     const card=document.createElement('div');card.className='goal-card'+(selectedGoalId===goal.id?' selected':'')+(goal.enabled===false?' paused':'');
@@ -323,7 +326,7 @@ function renderGoals(){
     const obj=weaponInstance(state,goal.weaponInstanceId);
     const detail=kind==='weapon'&&obj?`Lv.${obj.level} · R${obj.refinement}${obj.location?' · '+obj.location:''}`:'';
     card.title=[objName(goal),detail,goal.enabled===false?'已暂停':''].filter(Boolean).join(' · ');
-    card.append(artwork);
+    card.append(artwork,dragGrip());
     const toggle=document.createElement('button');toggle.type='button';toggle.className='goal-toggle';
     toggle.innerHTML=svg(goal.enabled===false?'play':'pause');
     toggle.title=goal.enabled===false?'恢复计算':'暂停计算';toggle.setAttribute('aria-label',toggle.title);
@@ -695,7 +698,7 @@ function installMaterialAdd(){
     const context=currentMaterialAdd();if(!context){closeMaterialAdd();return;}
     const total=refreshMaterialAdd();if(total===null||!currentMaterialAdd())return;
     closeMaterialAdd(true);
-    context.input.value=String(total);updateMaterialCount(context.id,context.input.value);
+    context.input.value=String(total);updateMaterialCount(context.id,context.input.value);if(document.activeElement!==context.input)refreshMoraInput(context.input,context.id);
   });
   document.addEventListener('pointerdown',event=>{
     if(materialAddContext&&!panel.contains(event.target)&&!materialAddContext.button.contains(event.target))closeMaterialAdd();
@@ -709,9 +712,10 @@ function installMaterialAdd(){
   document.addEventListener('scroll',()=>{if(materialAddContext)positionMaterialAdd();},true);
   window.addEventListener('resize',()=>{if(materialAddContext)positionMaterialAdd();});
 }
+function refreshMoraInput(input,id){if(String(id)!=='202')return;const raw=activeMaterialInventory(state)[id];input.value=raw==null||raw===''?'':formatMaterialQuantity(id,safeEval(raw));input.title=raw==null||raw===''?'摩拉数量':displayNum(safeEval(raw));}
 function materialRow(item){
   const row=document.createElement('div');row.className='material-row';
-  const image=document.createElement('span');image.className='material-img';image.dataset.rank=String(item.rank);
+  const image=document.createElement('span');image.className='material-img';image.dataset.rank=String(String(item.id)==='202'?3:item.rank);
   const icon=document.createElement('img');icon.loading='lazy';icon.alt='';icon.src=itemIconUrl(item.id);icon.onerror=()=>icon.remove();image.append(icon);
   image.title=item.name;image.setAttribute('aria-label',item.name);
   const controls=document.createElement('span');controls.className='material-number';
@@ -720,6 +724,10 @@ function materialRow(item){
   const input=document.createElement('input');input.type='text';input.inputMode='numeric';input.value=inventory[item.id]??'';input.placeholder=synced?'—':'0';
   input.setAttribute('aria-label',item.name+'背包数量');
   input.readOnly=synced;
+  if(String(item.id)==='202'){
+    if(!synced)input.addEventListener('focus',()=>{input.value=state.materialInventory[item.id]??'';input.select();});
+    input.addEventListener('blur',()=>refreshMoraInput(input,item.id));refreshMoraInput(input,item.id);
+  }
   if(synced){
     const comparison=compareInventoryMaterial(state,item.id);
     const {manual,status,delta,synced:quantity}=comparison;
@@ -733,7 +741,7 @@ function materialRow(item){
   if(synced&&state.syncedInventoryMinimum?.[item.id]){input.title='米游社探测下限：实际库存可能更多';input.classList.add('inventory-minimum');}
   if(!synced){
     row.classList.add('manual-material-row');
-    const step=delta=>{input.value=String(Math.min(Number.MAX_SAFE_INTEGER,Math.max(0,safeEval(input.value)+delta)));updateMaterialCount(item.id,input.value);};
+    const step=delta=>{input.value=String(Math.min(Number.MAX_SAFE_INTEGER,Math.max(0,safeEval(state.materialInventory[item.id])+delta)));updateMaterialCount(item.id,input.value);if(document.activeElement!==input)refreshMoraInput(input,item.id);};
     for(const [delta,text] of [[1,'▲'],[-1,'▼']]){const button=document.createElement('button');button.type='button';button.textContent=text;
       button.title=delta>0?'增加 1':'减少 1';button.onclick=()=>step(delta);arrows.append(button);}
     input.oninput=()=>updateMaterialCount(item.id,input.value);
@@ -789,25 +797,30 @@ async function confirmInventoryApplication(){
     applyInventoryToManual(state);renderInventory();renderResults();renderCalendar();await flushSave();toast('已应用 '+summary.exact+' 种材料到手动背包');
   }catch(e){toast(e.message);}
 }
+let summaryOnlyShort=false,summaryCollapsed=false;
 function renderResults(){
   const pending=entries().filter(e=>!e.plan.completed&&goalObjectId(e.plan)),all=pending.filter(e=>e.plan.enabled!==false);
   const inv=activeMaterialInventory(state),total=calculateMultiPlan(all,inv),holder=$('resultContent'),scroll=holder.scrollTop;holder.replaceChildren();
   $('resultTitle').textContent='材料缺口';$('resultSummary').textContent=all.length+' 项培养中 · '+(pending.length-all.length)+' 项暂停';
   const global=new Map(total.groups.flatMap(g=>g.rows).map(r=>[String(r.id),r])),sources=materialContributions(all,state);
+  const order=new Map();let sequence=0;const catalog=collectInventoryCatalog(pending);
+  for(const [key] of categories)for(const group of catalog[key])for(const row of group.rows)order.set(String(row.id),sequence++);
   function materials(section,result,single=false){
     const grid=document.createElement('div');grid.className='result-material-grid';
     for(const group of result.groups)for(const item of materialDisplayRows(group)){
-      const tile=document.createElement('div');tile.className='result-material';
-      const image=document.createElement('span');image.className='material-img result-material-img';image.dataset.rank=String(item.rank);
-      const img=document.createElement('img');img.loading='lazy';img.alt=item.name;img.src=itemIconUrl(item.id);img.onerror=()=>{img.remove();image.textContent=item.name;};image.append(img);
-      if(item.craftable){const badge=document.createElement('span');badge.className='craft-tag';badge.textContent='可合成';image.append(badge);}
       const unknown=state.inventoryMode==='synced'&&!Object.hasOwn(inv,item.id),minimum=state.inventoryMode==='synced'&&state.syncedInventoryMinimum?.[item.id];
-      const value=document.createElement('span');value.className='result-quantity '+(unknown?'unknown':item.stock>=item.displayNeed?'satisfied':'shortage');value.textContent=(unknown?'—':(minimum?'≥':'')+Math.min(item.stock,item.displayNeed))+'/'+item.displayNeed;
-      tile.title=[item.name,'库存：'+(unknown?'未知':item.stock),'直接需求：'+item.count,'实际刷取缺口：'+item.lack,item.craftable?'现有材料可合成：'+item.craftable:'',single?'全部目标缺口：'+(global.get(String(item.id))?.lack||0):'',...(sources.get(String(item.id))||[]).map(x=>x.name+'：'+x.count)].filter(Boolean).join('\n');
+      const presentation=materialPresentation(item,{unknown,minimum});
+      if(!single&&summaryOnlyShort&&presentation.status==='satisfied')continue;
+      const tile=document.createElement('div');tile.className='result-material';tile.dataset.order=String(order.get(String(item.id))??99999);
+      const image=document.createElement('span');image.className='material-img result-material-img';image.dataset.rank=String(String(item.id)==='202'?3:item.rank);
+      const img=document.createElement('img');img.loading='lazy';img.alt=item.name;img.src=itemIconUrl(item.id);img.onerror=()=>{img.remove();image.textContent=item.name;};image.append(img);
+      if(presentation.status==='craftable'){const badge=document.createElement('span');badge.className='craft-tag';badge.textContent='可合成';image.append(badge);}
+      const value=document.createElement('span');value.className='result-quantity '+presentation.status;value.textContent=presentation.text;
+      tile.title=[item.name,'库存：'+(unknown?'未知':(minimum?'至少 ':'')+displayNum(item.stock)),'直接需求：'+displayNum(item.count),'含合成消耗需求：'+displayNum(item.displayNeed),'实际刷取缺口：'+displayNum(item.lack),item.craftable?'现有材料可合成：'+item.craftable:'',single?'全部目标缺口：'+(global.get(String(item.id))?.lack||0):'',...(sources.get(String(item.id))||[]).map(x=>x.name+'：'+x.count)].filter(Boolean).join('\n');
       tile.append(image,value);grid.append(tile);
     }
-    if(result.experience?.total){
-      const exp=result.experience, tile=document.createElement('div');tile.className='result-material';
+    if(result.experience?.total&&(single||!summaryOnlyShort||result.experience.lack>0)){
+      const exp=result.experience, tile=document.createElement('div');tile.className='result-material';tile.dataset.order=String(order.get('104003')??1);
       const image=document.createElement('span');image.className='material-img result-material-img';image.dataset.rank='4';
       const img=document.createElement('img');img.alt='角色经验（折合大英雄的经验）';img.src=itemIconUrl(104003);image.append(img);
       const unknown=state.inventoryMode==='synced'&&EXPERIENCE_BOOKS.some(b=>!Object.hasOwn(inv,String(b.id))||state.syncedInventoryMinimum?.[b.id]);
@@ -816,23 +829,34 @@ function renderResults(){
       tile.title=['角色经验（折合大英雄的经验）','需求：'+(exp.total*1000)+' 经验','现有库存可覆盖：'+(exp.covered*1000)+' 经验','剩余经验缺口：'+(exp.lack*1000)+' 经验','建议使用：'+EXPERIENCE_BOOKS.map((b,i)=>b.name+' × '+exp.used[i]).join('、'),'升级摩拉估算：'+exp.mora,'按当前等级初始经验计算；各突破阶段单独处理。',unknown?'部分同步经验书库存未知，请核对手动背包。':''].filter(Boolean).join('\n');
       tile.append(image,quantity);grid.append(tile);
     }
-    if(grid.childElementCount)section.append(grid);
+    if(grid.childElementCount){grid.append(...[...grid.children].sort((x,y)=>Number(x.dataset.order)-Number(y.dataset.order)));section.append(grid);}
     for(const issue of [...result.unavailable,...result.incomplete.map(x=>x.plan+' · '+x.title)]){const el=document.createElement('div');el.className='deficit-warning';el.textContent=issue+' · 材料资料待补充';section.append(el);}
-    if(!grid.childElementCount&&!result.unavailable.length&&!result.incomplete.length){const el=document.createElement('div');el.className='empty-hint';el.textContent='暂无材料需求';section.append(el);}
+    if(!grid.childElementCount&&!result.unavailable.length&&!result.incomplete.length){const el=document.createElement('div');el.className='empty-hint';el.textContent=!single&&summaryOnlyShort&&result.hasAnyTarget?'当前材料已满足':'暂无材料需求';section.append(el);}
   }
-  const summary=document.createElement('section');summary.className='result-goal result-total';summary.append(Object.assign(document.createElement('h3'),{textContent:'全部培养目标'}));materials(summary,total);holder.append(summary);
+  const summary=document.createElement('section');summary.className='result-goal result-total';
+  const summaryHead=document.createElement('header');summaryHead.className='result-goal-heading summary-heading';
+  summaryHead.append(Object.assign(document.createElement('h3'),{textContent:'全部培养目标'}));
+  const filterLabel=document.createElement('label');filterLabel.className='summary-filter';filterLabel.append(document.createTextNode('仅显示不足'));
+  const filterToggle=document.createElement('button');filterToggle.type='button';filterToggle.className='result-toggle';filterToggle.setAttribute('role','switch');filterToggle.setAttribute('aria-label','仅显示不足');filterToggle.setAttribute('aria-checked',String(summaryOnlyShort));filterToggle.onclick=()=>{summaryOnlyShort=!summaryOnlyShort;renderResults();};filterLabel.append(filterToggle);
+  const collapse=document.createElement('button');collapse.type='button';collapse.className='summary-collapse';collapse.innerHTML=svg('chevron');collapse.title=summaryCollapsed?'展开':'收起';collapse.setAttribute('aria-label',collapse.title);collapse.setAttribute('aria-expanded',String(!summaryCollapsed));collapse.onclick=()=>{summaryCollapsed=!summaryCollapsed;renderResults();};
+  summaryHead.append(filterLabel,collapse);summary.append(summaryHead);
+  if(!summaryCollapsed)materials(summary,total);holder.append(summary);
   for(const entry of pending){
     const goal=entry.plan,kind=goalKind(goal),row=kind==='character'?charRow(goalObjectId(goal)):weaponRow(goalObjectId(goal));
     const card=document.createElement('section');card.className='result-goal'+(goal.enabled===false?' paused':'')+(selectedGoalId===goal.id?' selected':'');card.dataset.goalId=goal.id;
-    const head=document.createElement('header');head.className='result-goal-heading';head.append(Object.assign(document.createElement('h3'),{textContent:objName(goal)}),editButton(()=>openEditor(goal),'result-edit'));
+    const head=document.createElement('header');head.className='result-goal-heading';head.append(Object.assign(document.createElement('h3'),{textContent:objName(goal)}),dragGrip(),editButton(()=>openEditor(goal),'result-edit'));
     const toggle=document.createElement('button');toggle.type='button';toggle.className='result-toggle';toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(goal.enabled!==false));toggle.title=goal.enabled===false?'恢复计算':'暂停计算';toggle.setAttribute('aria-label',toggle.title);toggle.onclick=()=>{goal.enabled=goal.enabled===false;renderAll();save();};head.append(toggle);card.append(head);
     const intro=document.createElement('div');intro.className='result-goal-intro';const art=thumb(row?.icon,objName(goal),'goal-art');art.dataset.rank=String(row?.rarity||0);intro.append(art);
     const labels=document.createElement('div');labels.className='result-levels';const cfg=goal.config,asc=kind==='character'?cfg.charAsc:cfg.weapAsc;
-    const pairs=[[kind==='character'?'角色突破':'武器突破',asc.map(i=>CHAR_LEVEL_LABELS[i]).join(' → ')]];
-    if(kind==='character'&&cfg.charLevel)pairs.unshift(['角色等级',cfg.charLevel.map(n=>'Lv.'+n).join(' → ')]);
-    if(kind==='character')for(const [name,key] of [['普通攻击','talentA'],['元素战技','talentE'],['元素爆发','talentQ']])pairs.push([name,cfg[key].map(i=>i+1).join(' → ')]);
-    for(const [name,value] of pairs)labels.append(Object.assign(document.createElement('span'),{textContent:name+' '+value}));
-    if(kind==='character'&&!cfg.charLevel)labels.append(Object.assign(document.createElement('span'),{textContent:'请确认角色等级以计算经验书'}));
+    const levelLine=document.createElement('div');levelLine.className='result-level-line';
+    const addField=(line,name,value)=>line.append(Object.assign(document.createElement('span'),{textContent:name+' '+value}));
+    if(kind==='character'){
+      addField(levelLine,'角色等级',cfg.charLevel?cfg.charLevel.map(n=>'Lv.'+n).join(' → '):'待确认');
+      addField(levelLine,'突破',asc.map(i=>i+' 阶').join(' → '));labels.append(levelLine);
+      const talentLine=document.createElement('div');talentLine.className='result-level-line';
+      for(const [name,key] of [['普通攻击','talentA'],['元素战技','talentE'],['元素爆发','talentQ']])addField(talentLine,name,cfg[key].map(i=>i+1).join(' → '));
+      labels.append(talentLine);
+    }else{addField(levelLine,'武器突破',asc.map(i=>CHAR_LEVEL_LABELS[i]).join(' → '));labels.append(levelLine);}
     intro.append(labels);card.append(intro);materials(card,calculateMultiPlan([{...entry,plan:{...goal,enabled:true}}],inv),true);bindGoalDrag(card,goal.id);holder.append(card);
   }
   holder.scrollTop=scroll;

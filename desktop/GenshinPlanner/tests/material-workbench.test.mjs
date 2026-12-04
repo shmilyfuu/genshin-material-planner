@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CHARACTER_EXP,experienceSegments,characterExperience} from '../wwwroot/character-exp.mjs';
 import {calcTieredDeficit,normalizeState} from '../wwwroot/core.mjs';
-import {materialDisplayRows} from '../wwwroot/multi-planner.mjs';
+import {materialDisplayRows,materialPresentation,formatMaterialQuantity,collectInventoryCatalog} from '../wwwroot/multi-planner.mjs';
 test('character experience table and cap rounding',()=>{assert.equal(CHARACTER_EXP.length,90);assert.equal(CHARACTER_EXP[89],8362650);assert.deepEqual(experienceSegments([1,20]),[121]);assert.deepEqual(experienceSegments([19,21]),[14,15]);});
 const goal=(range,id='1')=>({plan:{id,source:{selectedCharacterId:id},config:{charLevel:range}}});
 test('experience stocks are shared without double counting',()=>{const entries=[goal([1,20]),goal([1,20],'2')];const result=characterExperience(entries,{'104003':'6','104001':'1'});assert.equal(result.total,242);assert.equal(result.covered,121);assert.equal(result.lack,121);assert.deepEqual(characterExperience(entries.reverse(),{'104003':'6','104001':'1'}),result);});
@@ -11,3 +11,7 @@ test('exact character level persists through normalization',()=>{const state=nor
 
 test('reserve large books before smaller books across separate goals',()=>{const result=characterExperience([goal([22,23]),goal([10,11],'2')],{'104003':'1','104002':'1','104001':'1'});assert.equal(result.total,24);assert.equal(result.covered,24);assert.equal(result.lack,0);assert.deepEqual(result.used,[1,1,1]);});
 test('replace excess large book by smaller available book to reduce Mora',()=>{const result=characterExperience([goal([1,2])],{'104003':'1','104001':'1'});assert.deepEqual(result.used,[1,0,0]);assert.equal(result.mora,200);});
+
+test('craftable only when synthesis covers entire demand',()=>{const item={id:'3',stock:5,displayNeed:10,lack:0,craftable:5};assert.deepEqual(materialPresentation(item),{status:'craftable',text:'5/10'});assert.equal(materialPresentation({...item,craftable:4,lack:1}).status,'shortage');assert.deepEqual(materialPresentation({...item,stock:15},{minimum:true}),{status:'satisfied',text:'10/10'});assert.equal(materialPresentation({...item,stock:0,craftable:0},{unknown:true}).status,'unknown');});
+test('Mora display preserves small quantities and uses ten-thousands for larger quantities',()=>{assert.equal(formatMaterialQuantity(202,999),'999');assert.equal(formatMaterialQuantity(202,1000),'0.1万');assert.equal(formatMaterialQuantity(202,1520000),'152万');assert.equal(formatMaterialQuantity(104003,1000),'1000');});
+test('inventory grouping independent of displayed plan order',()=>{const entries=[{plan:{id:'a',source:{selectedCharacterId:'1'}},characterProfile:{materials:{spec:{id:101},boss:{id:302},cult:[{id:12},{id:13}],books:[{id:35}]}}},{plan:{id:'b',source:{selectedCharacterId:'2'}},characterProfile:{materials:{spec:{id:100},boss:{id:301},cult:[{id:9},{id:10}],books:[{id:32}]}}}];assert.deepEqual(collectInventoryCatalog(entries),collectInventoryCatalog([...entries].reverse()));assert.deepEqual(collectInventoryCatalog(entries).basicInventory.flatMap(g=>g.rows.map(r=>r.id)),['202','104001','104002','104003','100','101','301','302']);});
