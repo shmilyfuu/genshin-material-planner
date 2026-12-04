@@ -1,0 +1,22 @@
+name: Withdraw desktop v0.6.3
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/withdraw-desktop-063.yml'
+permissions:
+  contents: write
+jobs:
+  withdraw:
+    if: github.event.head_commit.message == 'Withdraw desktop v0.6.3'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Unpublish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release edit desktop-v0.6.3 --draft=true
+          gh release view desktop-v0.6.3 --json isDraft --jq '.isDraft' | grep -x true
+          gh release edit desktop-v0.6.2 --latest
