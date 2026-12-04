@@ -5,7 +5,7 @@ import {
   parseCharacterDetail, parseWeaponDetail, readManifestVersions,
   detectMergeRules, itemIconUrl
 } from './hakushin.mjs';
-import {calculateMultiPlan, collectInventoryCatalog, planMaterialUsage, migrateLegacyInventory, materialContributions, singleGoalRows} from './multi-planner.mjs';
+import {calculateMultiPlan, collectInventoryCatalog, planMaterialUsage, migrateLegacyInventory, materialContributions, singleGoalRows, materialDisplayRows} from './multi-planner.mjs';
 import {initializePlanner,makeGoal,makeWeaponInstance,characterGoal,weaponGoal,weaponInstance,goalKind,goalObjectId,activeGoals,visibleRoster,setLink,removeWeaponInstance,weaponOrdinal,newId} from './planner-model.mjs';
 import {importGOOD,validateGOOD} from './good-import.mjs';
 import {calendarForEntries} from './calendar-days.mjs';
@@ -104,16 +104,16 @@ let selectedGoalId=null,inventoryGoalId=null,selectedRosterKey=null,goalEditor=n
 let saveTimer=null,writeChain=Promise.resolve(),toastTimeout=null,storageReady=false,closing=false;
 let currentModalResolve=null;
 
-const COLUMN_MIN=[460,250,290];
-const DEFAULT_COLUMNS=[860,310,412];
+const COLUMN_MIN=[290,400];
+const DEFAULT_COLUMNS=[620,974];
 const RESIZER_WIDTH=6;
 let columnWidths=[...DEFAULT_COLUMNS],layoutSaveTimer=null,layoutSaveChain=Promise.resolve();
 function fittedColumns(proposed,total){
   const result=proposed.map((v,i)=>Number.isFinite(v)?Math.max(COLUMN_MIN[i],Math.round(v)):DEFAULT_COLUMNS[i]);
-  const target=Math.max(COLUMN_MIN.reduce((a,b)=>a+b,0),Math.round(total)-RESIZER_WIDTH*2);
+  const target=Math.max(COLUMN_MIN.reduce((a,b)=>a+b,0),Math.round(total)-RESIZER_WIDTH);
   let delta=target-result.reduce((a,b)=>a+b,0);
   if(delta>=0){result[1]+=delta;return result;}
-  for(const index of [0,2,1]){
+  for(const index of [1,0]){
     const removable=Math.min(-delta,Math.max(0,result[index]-COLUMN_MIN[index]));
     result[index]-=removable;delta+=removable;
     if(delta>=0)break;
@@ -123,7 +123,7 @@ function fittedColumns(proposed,total){
 function displayColumns(){
   const root=$('workbench');
   columnWidths=fittedColumns(columnWidths,root.clientWidth);
-  root.style.gridTemplateColumns=columnWidths.map((v,i)=>i<2?`${v}px ${RESIZER_WIDTH}px`:`${v}px`).join(' ');
+  root.style.gridTemplateColumns=columnWidths.map((v,i)=>i<1?`${v}px ${RESIZER_WIDTH}px`:`${v}px`).join(' ');
   for(const handle of root.querySelectorAll('.column-resizer')){
     const index=Number(handle.dataset.divider);
     handle.setAttribute('aria-valuenow',String(columnWidths.slice(0,index+1).reduce((a,b)=>a+b,0)));
@@ -142,7 +142,7 @@ async function initializeColumns(){
   const root=$('workbench');
   try{
     const saved=await bridge('ui.layout.load');
-    if(Array.isArray(saved?.columns)&&saved.columns.length===3&&saved.columns.every(v=>Number.isFinite(v)&&v>0)){
+    if(Array.isArray(saved?.columns)&&saved.columns.length===2&&saved.columns.every(v=>Number.isFinite(v)&&v>0)){
       columnWidths=saved.columns.map(Number);
     }
   }catch(e){setStatus('读取列宽失败：'+e.message,'error');}
@@ -291,13 +291,22 @@ function refreshSelection(){
       Boolean(node.dataset.rosterKey&&node.dataset.rosterKey===selectedRosterKey);
     node.classList.toggle('selected',selected);node.setAttribute('aria-pressed',String(selected));
   }
-  renderInventory();renderResults();
+  renderResults();
 }
 function selectGoal(id){
   selectedRosterKey=null;
   if(id===selectedGoalId)selectedGoalId=null;
   else {selectedGoalId=id;inventoryGoalId=id;}
   refreshSelection();
+  if(selectedGoalId)document.querySelector('.result-goal[data-goal-id="'+selectedGoalId+'"]')?.scrollIntoView({block:'nearest'});
+}
+function bindGoalDrag(card,id,horizontal=false){
+  card.draggable=true;card.ondragstart=e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',id);card.classList.add('dragging-goal');};
+  card.ondragend=()=>card.classList.remove('dragging-goal');card.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='move';};
+  card.ondrop=e=>{e.preventDefault();e.stopPropagation();const source=e.dataTransfer.getData('text/plain'),from=state.plans.findIndex(g=>g.id===source);
+    if(from<0||source===id||!state.plans.some(g=>g.id===id))return;const b=card.getBoundingClientRect();
+    const after=horizontal?e.clientX>b.left+b.width/2:e.clientY>b.top+b.height/2;
+    const [goal]=state.plans.splice(from,1);state.plans.splice(state.plans.findIndex(g=>g.id===id)+(after?1:0),0,goal);renderGoals();renderResults();save();};
 }
 function renderGoals(){
   const root=$('activeGoals');root.replaceChildren();
@@ -319,7 +328,7 @@ function renderGoals(){
     toggle.title=goal.enabled===false?'恢复计算':'暂停计算';toggle.setAttribute('aria-label',toggle.title);
     toggle.onclick=e=>{e.stopPropagation();goal.enabled=goal.enabled===false;renderAll();save();};card.append(toggle);
     card.append(editButton(()=>openEditor(goal),'goal-toggle goal-settings'));
-    bindCard(card,()=>selectGoal(goal.id),()=>openEditor(goal));root.append(card);
+    bindCard(card,()=>selectGoal(goal.id),()=>openEditor(goal));bindGoalDrag(card,goal.id,true);root.append(card);
   }
 }
 function typeIcon(def,kind){
@@ -425,11 +434,7 @@ function rosterCard(row){
   card.append(artwork,title);
   const onEdit=()=>openEditor(goal,{kind,row,instance:row.instance||null});
   artwork.append(editButton(onEdit));
-  bindCard(card,()=>{
-    if(goal){selectGoal(goal.id);return;}
-    selectedRosterKey=selectedRosterKey===selectionKey?null:selectionKey;
-    selectedGoalId=null;inventoryGoalId=null;refreshSelection();
-  },onEdit);
+  bindCard(card,onEdit,onEdit);
   return card;
 }
 function renderRoster(){
@@ -533,6 +538,9 @@ function updateLinkedWeaponField(goal,body){
   body.append(weaponPicker('关联武器',items,selection,v=>{selection=v;newRow.hidden=v!=='__new__';}),newRow);
   return ()=>({selection,newWeaponId});
 }
+let addingGoals=false;
+function resetGoalEditor(){goalEditor=null;$('goalModalTitle').textContent='选择角色或武器';$('goalModalBody').textContent='选择左侧对象，配置培养目标。';$('goalSave').closest('.modal-actions').hidden=true;}
+function openGoalChooser(){addingGoals=true;$('goalModal').hidden=false;resetGoalEditor();renderRoster();}
 function openEditor(goal=null,{kind,row,instance=null}={}){
   if(!goal&&!row)return;
   const mode=goal?goalKind(goal):kind;
@@ -540,7 +548,7 @@ function openEditor(goal=null,{kind,row,instance=null}={}){
   const targetRow=row||(mode==='character'?charRow(goalObjectId(goal)):weaponRow(goalObjectId(goal)));
   if(!targetRow)return toast('尚未加载该培养对象的资料');
   const draft=goal?structuredClone(goal):makeGoal(mode,targetRow,{instanceId:instance?.id||'',current:mode==='character'?state.ownedCharacters[targetRow.id]:instance});
-  const body=$('goalModalBody');body.replaceChildren();
+  const body=$('goalModalBody');body.replaceChildren();$('goalSave').closest('.modal-actions').hidden=false;
   $('goalModalTitle').textContent=`${targetRow.name} · 培养目标`;
   const description=document.createElement('p');description.className='goal-editor-caption';
   description.textContent=mode==='weapon'&&instance?`现有武器 Lv.${instance.level} · 精炼 ${instance.refinement}`:
@@ -585,7 +593,7 @@ async function saveEditor(){
     const w=weaponInstance(state,editor.instance?.id);if(w)goal.weaponInstanceId=w.id;
   }
   state.activePlanId=goal.id;selectedRosterKey=null;selectedGoalId=goal.completed?null:goal.id;inventoryGoalId=goal.id;
-  $('goalModal').hidden=true;goalEditor=null;
+  if(addingGoals)resetGoalEditor();else closeEditor();
   renderAll();save();await reloadAllProfiles();
 }
 async function deleteEditor(){
@@ -609,7 +617,7 @@ async function removeEditorWeapon(){
     closeEditor();renderAll();save();void reloadAllProfiles();
   }catch(error){toast(error.message);}
 }
-function closeEditor(){$('goalModal').hidden=true;goalEditor=null;}
+function closeEditor(){$('goalModal').hidden=true;goalEditor=null;addingGoals=false;}
 function updateMaterialCount(id,value){
   if(!setManualMaterial(state,id,value))return;
   renderResults();renderCalendar();save();
@@ -687,9 +695,7 @@ function materialRow(item,shared){
   const row=document.createElement('div');row.className='material-row';
   const image=document.createElement('span');image.className='material-img';image.dataset.rank=String(item.rank);
   const icon=document.createElement('img');icon.loading='lazy';icon.alt='';icon.src=itemIconUrl(item.id);icon.onerror=()=>icon.remove();image.append(icon);
-  const copy=document.createElement('div');copy.className='material-item-copy';
-  const name=document.createElement('div');name.className='material-name';name.textContent=item.name;copy.append(name);
-  if(shared){const span=document.createElement('div');span.className='material-share';span.textContent='共用 · '+shared;copy.append(span);}
+  image.title=item.name;image.setAttribute('aria-label',item.name);
   const controls=document.createElement('span');controls.className='material-number';
   const arrows=document.createElement('div');arrows.className='material-arrows';
   const synced=state.inventoryMode==='synced',inventory=activeMaterialInventory(state);
@@ -704,7 +710,7 @@ function materialRow(item,shared){
       const manualText=manual===null?'未记录':displayNum(manual);
       const reason=status==='minimum'?(manual!==null&&manual<quantity?' · 至少差 '+displayNum(quantity-manual):' · 下限待核对')
         :status==='unknown'?' · 未取得':delta===null?' · 新记录':' · 差值 '+(delta>0?'+':'')+displayNum(delta);
-      detail.textContent='手动：'+manualText+reason;detail.title=detail.textContent;copy.append(detail);
+      image.title+='\n手动：'+manualText+reason;
     }
   }
   if(synced&&state.syncedInventoryMinimum?.[item.id]){input.title='米游社探测下限：实际库存可能更多';input.classList.add('inventory-minimum');}
@@ -719,7 +725,7 @@ function materialRow(item,shared){
     add.onclick=()=>openMaterialAdd(item,add,input);
     controls.append(arrows,add);
   }
-  controls.append(input);row.append(image,copy,controls);return row;
+  controls.prepend(input);row.append(image,controls);return row;
 }
 const categories=[['basicInventory','基础与专属材料'],['cultInventory','培养素材'],
   ['talentInventory','天赋与角色突破'],['weaponInventory','武器突破材料']];
@@ -736,26 +742,17 @@ function renderInventory(){
   const apply=$('applyInventoryButton');apply.hidden=!synced;
   apply.disabled=!Object.keys(state.syncedMaterialInventory).some(id=>state.syncedInventoryMinimum[id]!==true);
   const holder=$('inventoryGroups');holder.replaceChildren();
-  const id=selectedGoalId||inventoryGoalId;const goal=goalById(id);
-  const rosterName=selectedRosterKey?(selectedRosterKey.startsWith('weapon:')
-    ?weaponRow(weaponInstance(state,selectedRosterKey.slice(7))?.weaponId||selectedRosterKey.slice(7))?.name
-    :charRow(selectedRosterKey.slice(10))?.name):'';
-  $('inventoryTarget').textContent=goal?objName(goal):rosterName||'选择培养目标';
-  if(!goal){holder.innerHTML=selectedRosterKey
-    ?'<div class="empty-hint">点击提升按钮配置培养目标。</div>'
-    :'<div class="empty-hint">点击顶部培养卡片，可查看当前目标需要填写的背包材料。</div>';return;}
-  const selected=entries().find(e=>e.plan.id===id);
-  const catalog=collectInventoryCatalog(selected?[selected]:[]);
-  const all=entries().filter(e=>e.plan.enabled!==false&&!e.plan.completed);
-  const usage=planMaterialUsage(all);
+  const all=entries().filter(e=>!e.plan.completed&&e.plan.enabled!==false);
+  $('inventoryTarget').textContent='全部培养目标';
+  if(!all.length){holder.innerHTML='<div class="empty-hint">添加培养目标后显示材料。</div>';return;}
+  const catalog=collectInventoryCatalog(all);
   for(const [key,title] of categories){
     if(!catalog[key]?.length)continue;
     const section=document.createElement('section');section.className='material-group';
     const header=document.createElement('header');header.textContent=title;section.append(header);
     const body=document.createElement('div');body.className='material-rows';
     for(const group of catalog[key])for(const item of group.rows){
-      const shared=(usage.get(item.id)||0)>1?(usage.get(item.id)+' 个培养目标'):'';
-      body.append(materialRow(item,shared));
+      body.append(materialRow(item));
     }
     section.append(body);holder.append(section);
   }
@@ -776,54 +773,40 @@ async function confirmInventoryApplication(){
   }catch(e){toast(e.message);}
 }
 function renderResults(){
-  const all=entries().filter(e=>e.plan.enabled!==false&&!e.plan.completed);
-  const allResult=calculateMultiPlan(all,activeMaterialInventory(state));
-  const focus=selectedGoal();
-  const focusEntry=all.find(e=>e.plan.id===focus?.id);
-  const partial=focusEntry?calculateMultiPlan([focusEntry],activeMaterialInventory(state)):null;
-  const target=partial||allResult;
-  $('resultTitle').textContent=partial?objName(focus)+' · 材料缺口':'全部培养目标 · 材料缺口';
-  $('resultSummary').textContent=partial?'单项目标与全部需求对照':'共用背包统一扣除';
-  const holder=$('resultContent');holder.replaceChildren();
-  const allById=new Map(allResult.groups.flatMap(g=>g.rows).map(r=>[String(r.id),r]));
-  const sourceMap=materialContributions(all,state);
-  const catalog=collectInventoryCatalog(all);
-  const categoryById=new Map();for(const [key] of categories)for(const group of catalog[key])for(const row of group.rows){
-    if(!categoryById.has(row.id))categoryById.set(row.id,key);
-  }
-  let seen=0;
-  for(const [key,title] of categories){
-    const rows=target.groups.flatMap(g=>partial?singleGoalRows(g):g.rows.filter(r=>r.lack>0)).filter(r=>categoryById.get(String(r.id))===key);
-    if(!rows.length)continue;
-    const section=document.createElement('section');section.className='deficit-group';
-    const heading=document.createElement('h3');heading.textContent=title;section.append(heading);
-    for(const material of rows){seen++;
-      const detail=document.createElement('details');detail.className='deficit-item';
-      const summary=document.createElement('summary');summary.className='deficit-row';
-      const icon=document.createElement('span');icon.className='material-img deficit-img';icon.dataset.rank=String(material.rank);
-      const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=itemIconUrl(material.id);img.onerror=()=>img.remove();icon.append(img);
-      const title=document.createElement('span');title.className='deficit-name';title.textContent=material.name;
-      const value=document.createElement('span');value.className='deficit-value';
-      const primary=document.createElement('strong');primary.textContent=material.lack>0?'缺 × '+displayNum(material.lack):material.status==='craftPending'?'补齐后可合成':'已满足';value.append(primary);
-      if(partial){const common=document.createElement('small');
-        const global=allById.get(String(material.id));common.textContent='全部缺 '+displayNum(global?.lack||0);value.append(common);}
-      summary.append(icon,title,value);detail.append(summary);
-      const contributions=sourceMap.get(String(material.id))||[];
-      if(contributions.length){const body=document.createElement('div');body.className='deficit-breakdown';
-        const subtitle=document.createElement('div');subtitle.className='deficit-source-heading';subtitle.textContent='培养目标需求明细';body.append(subtitle);
-        for(const src of contributions){const line=document.createElement('div');line.className='deficit-source-row';
-          const title=document.createElement('span');title.textContent=src.name;
-          const number=document.createElement('b');number.textContent='需 × '+displayNum(src.count);
-          line.append(title,number);body.append(line);}
-        const caption=document.createElement('p');caption.textContent='各项目显示原始需求；共用库存及材料合成在总缺口中统一计算。';body.append(caption);
-        detail.append(body);}
-      section.append(detail);
+  const pending=entries().filter(e=>!e.plan.completed&&goalObjectId(e.plan)),all=pending.filter(e=>e.plan.enabled!==false);
+  const inv=activeMaterialInventory(state),total=calculateMultiPlan(all,inv),holder=$('resultContent'),scroll=holder.scrollTop;holder.replaceChildren();
+  $('resultTitle').textContent='材料缺口';$('resultSummary').textContent=all.length+' 项培养中 · '+(pending.length-all.length)+' 项暂停';
+  const global=new Map(total.groups.flatMap(g=>g.rows).map(r=>[String(r.id),r])),sources=materialContributions(all,state);
+  function materials(section,result,single=false){
+    const grid=document.createElement('div');grid.className='result-material-grid';
+    for(const group of result.groups)for(const item of materialDisplayRows(group)){
+      const tile=document.createElement('div');tile.className='result-material';
+      const image=document.createElement('span');image.className='material-img result-material-img';image.dataset.rank=String(item.rank);
+      const img=document.createElement('img');img.loading='lazy';img.alt=item.name;img.src=itemIconUrl(item.id);image.append(img);
+      if(item.craftable){const badge=document.createElement('span');badge.className='craft-tag';badge.textContent='可合成';image.append(badge);}
+      const unknown=state.inventoryMode==='synced'&&!Object.hasOwn(inv,item.id),minimum=state.inventoryMode==='synced'&&state.syncedInventoryMinimum?.[item.id];
+      const value=document.createElement('span');value.className='result-quantity '+(unknown?'unknown':item.stock>=item.displayNeed?'satisfied':'shortage');value.textContent=(unknown?'—':(minimum?'≥':'')+Math.min(item.stock,item.displayNeed))+'/'+item.displayNeed;
+      tile.title=[item.name,'库存：'+(unknown?'未知':item.stock),'直接需求：'+item.count,'实际刷取缺口：'+item.lack,item.craftable?'现有材料可合成：'+item.craftable:'',single?'全部目标缺口：'+(global.get(String(item.id))?.lack||0):'',...(sources.get(String(item.id))||[]).map(x=>x.name+'：'+x.count)].filter(Boolean).join('\n');
+      tile.append(image,value);grid.append(tile);
     }
-    holder.append(section);
+    if(grid.childElementCount)section.append(grid);
+    for(const issue of [...result.unavailable,...result.incomplete.map(x=>x.plan+' · '+x.title)]){const el=document.createElement('div');el.className='deficit-warning';el.textContent=issue+' · 材料资料待补充';section.append(el);}
+    if(!grid.childElementCount&&!result.unavailable.length&&!result.incomplete.length){const el=document.createElement('div');el.className='empty-hint';el.textContent='暂无材料需求';section.append(el);}
   }
-  for(const issue of [...target.unavailable,...target.incomplete.map(x=>x.plan+' · '+x.title)]){
-    const block=document.createElement('div');block.className='deficit-warning';block.textContent=issue+' · 材料资料待补充';holder.append(block);seen++;}
-  if(!seen){const msg=document.createElement('div');msg.className='empty-hint';msg.textContent=partial?'该目标已经满足或尚未设置等级。':allResult.hasAnyTarget?'全部目标已满足':'点击设置按钮添加培养目标。';holder.append(msg);}
+  const summary=document.createElement('section');summary.className='result-goal result-total';summary.append(Object.assign(document.createElement('h3'),{textContent:'全部培养目标'}));materials(summary,total);holder.append(summary);
+  for(const entry of pending){
+    const goal=entry.plan,kind=goalKind(goal),row=kind==='character'?charRow(goalObjectId(goal)):weaponRow(goalObjectId(goal));
+    const card=document.createElement('section');card.className='result-goal'+(goal.enabled===false?' paused':'')+(selectedGoalId===goal.id?' selected':'');card.dataset.goalId=goal.id;
+    const head=document.createElement('header');head.className='result-goal-heading';head.append(Object.assign(document.createElement('h3'),{textContent:objName(goal)}),editButton(()=>openEditor(goal),'result-edit'));
+    const toggle=document.createElement('button');toggle.type='button';toggle.className='result-toggle';toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(goal.enabled!==false));toggle.title=goal.enabled===false?'恢复计算':'暂停计算';toggle.setAttribute('aria-label',toggle.title);toggle.onclick=()=>{goal.enabled=goal.enabled===false;renderAll();save();};head.append(toggle);card.append(head);
+    const intro=document.createElement('div');intro.className='result-goal-intro';const art=thumb(row?.icon,objName(goal),'goal-art');art.dataset.rank=String(row?.rarity||0);intro.append(art);
+    const labels=document.createElement('div');labels.className='result-levels';const cfg=goal.config,asc=kind==='character'?cfg.charAsc:cfg.weapAsc;
+    const pairs=[[kind==='character'?'角色突破':'武器突破',asc.map(i=>CHAR_LEVEL_LABELS[i]).join(' → ')]];
+    if(kind==='character')for(const [name,key] of [['普通攻击','talentA'],['元素战技','talentE'],['元素爆发','talentQ']])pairs.push([name,cfg[key].map(i=>i+1).join(' → ')]);
+    for(const [name,value] of pairs)labels.append(Object.assign(document.createElement('span'),{textContent:name+' '+value}));
+    intro.append(labels);card.append(intro);materials(card,calculateMultiPlan([{...entry,plan:{...goal,enabled:true}}],inv),true);bindGoalDrag(card,goal.id);holder.append(card);
+  }
+  holder.scrollTop=scroll;
 }
 function renderCalendar(){
   const all=entries().filter(e=>e.plan.enabled!==false&&!e.plan.completed);
@@ -1123,6 +1106,7 @@ async function start(){
   if(host){try{$('appVersion').textContent='v'+await bridge('app.version');}catch(e){toast('版本读取失败：'+e.message);}}
   $('modalCancel').onclick=()=>closeModal(false);$('modalConfirm').onclick=()=>closeModal(true);
   $('modalInput').onkeydown=e=>{if(e.key==='Enter')closeModal(true);};
+  $('addGoalButton').onclick=openGoalChooser;$('goalWindowClose').onclick=closeEditor;
   $('goalCancel').onclick=closeEditor;$('goalSave').onclick=()=>void saveEditor();$('goalDelete').onclick=()=>void deleteEditor();$('goalRemoveCopy').onclick=()=>void removeEditorWeapon();
   $('goalAddCopy').onclick=()=>{
     const editor=goalEditor;if(!editor||editor.mode!=='weapon')return;

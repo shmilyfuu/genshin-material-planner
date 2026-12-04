@@ -257,3 +257,12 @@ export function singleGoalRows(group){
     ...row,status:row.lack>0?'deficit':group.family&&needsFarming&&group.rows.some(lower=>lower.rank<row.rank&&lower.lack>0)&&row.stock<row.count?'craftPending':'satisfied'
   }));
 }
+
+export function materialDisplayRows(group){
+  const rows=group.rows;
+  if(!group.family)return rows.filter(r=>r.count>0||r.lack>0).map(r=>({...r,displayNeed:r.count,craftable:0}));
+  const need=rows.map(r=>r.count),planned=rows.map(()=>0),actual=rows.map(()=>0);
+  for(let i=rows.length-1;i>0;i--){planned[i]=Math.max(0,need[i]-rows[i].stock-rows[i].lack);need[i-1]+=3*planned[i];}
+  for(let i=0;i<rows.length-1;i++)actual[i+1]=Math.min(planned[i+1],Math.floor(Math.max(0,rows[i].stock+actual[i]-rows[i].count)/3));
+  return rows.map((r,i)=>({...r,displayNeed:need[i],craftable:actual[i]})).filter(r=>r.displayNeed>0||r.lack>0);
+}

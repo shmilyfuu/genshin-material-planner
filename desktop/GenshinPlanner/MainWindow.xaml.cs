@@ -156,7 +156,7 @@ public partial class MainWindow : Window
 
     private bool SaveColumns(JsonObject? data)
     {
-        const int columnCount = 3;
+        const int columnCount = 2;
         if (data?["layout"]?["columns"] is not JsonArray values || values.Count != columnCount)
             throw new InvalidDataException("列宽配置格式错误。");
         var columns = new double[columnCount];
