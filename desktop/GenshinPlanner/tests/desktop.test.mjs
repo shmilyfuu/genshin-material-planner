@@ -11,7 +11,7 @@ const html=readFileSync(new URL('index.html',path),'utf8');
 const js=readFileSync(new URL('desktop-app.mjs',path),'utf8');
 const css=readFileSync(new URL('desktop.css',path),'utf8');
 
-test('桌面窗口使用可调整三栏、顶部培养区、日历和常驻缺口',()=>{
+test('桌面窗口使用可调整两栏、顶部培养区、日历和培养目标窗口',()=>{
   for(const id of ['rosterGrid','starFilters','elementFilters','weaponFilters','accountSelect','inventoryGroups','workbench','resultContent']){
     assert.ok(html.includes(`id="${id}"`),id);
   }

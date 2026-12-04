@@ -38,6 +38,7 @@ export function importGOOD(state,raw,{characters=[],weapons=[],confirmAmbiguous=
     const target=characterGoal(state,match.id);
     if(target){
       target.config.charAsc[0]=Math.min(target.config.charAsc[1],Math.max(0,Math.min(6,Math.trunc(clean.ascension))));
+      if(Array.isArray(target.config.charLevel))target.config.charLevel[0]=Math.min(target.config.charLevel[1],Math.max(1,Math.min(90,Math.trunc(clean.level))));
       for(const [part,field] of [['talentA','auto'],['talentE','skill'],['talentQ','burst']]){
         target.config[part][0]=Math.min(target.config[part][1],Math.max(0,Math.min(9,Math.trunc(clean.talent[field]-1))));
       }

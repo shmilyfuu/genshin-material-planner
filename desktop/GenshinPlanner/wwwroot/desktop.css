@@ -149,3 +149,5 @@ button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.
 .result-quantity{width:100%;text-align:right;max-width:76px;font-size:11px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.result-quantity.satisfied{color:#a3dcb2}.result-quantity.shortage{color:#f09590}.result-quantity.unknown{color:var(--muted)}.dragging-goal{opacity:.5}
 
 .goal-level-field input[type="number"]{width:100%;min-width:0;height:36px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:0 6px;font-size:11px}
+
+.result-material-img{font-size:10px;text-align:center}.goal-window-grid .filter-area{scrollbar-width:thin}.goal-window-grid .roster-grid{grid-template-columns:repeat(auto-fill,minmax(82px,1fr))}

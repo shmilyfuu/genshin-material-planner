@@ -6,7 +6,7 @@ import {
   parseCharacterDetail, parseWeaponDetail, readManifestVersions,
   detectMergeRules, itemIconUrl
 } from './hakushin.mjs';
-import {calculateMultiPlan, collectInventoryCatalog, planMaterialUsage, migrateLegacyInventory, materialContributions, singleGoalRows, materialDisplayRows} from './multi-planner.mjs';
+import {calculateMultiPlan, collectInventoryCatalog, migrateLegacyInventory, materialContributions, materialDisplayRows} from './multi-planner.mjs';
 import {initializePlanner,makeGoal,makeWeaponInstance,characterGoal,weaponGoal,weaponInstance,goalKind,goalObjectId,activeGoals,visibleRoster,setLink,removeWeaponInstance,weaponOrdinal,newId} from './planner-model.mjs';
 import {importGOOD,validateGOOD} from './good-import.mjs';
 import {calendarForEntries} from './calendar-days.mjs';
@@ -390,7 +390,7 @@ function rosterCard(row){
   card.setAttribute('role','button');card.setAttribute('aria-label',row.name+'，单击选择');
   card.dataset.rosterKey=selectionKey;if(goal)card.dataset.goalId=goal.id;
   card.dataset.rarity=String(row.rarity||'');
-  card.classList.toggle('selected',Boolean(goal&&selectedGoalId===goal.id)||(!goal&&selectedRosterKey===selectionKey));
+  card.classList.toggle('selected',Boolean(goalEditor&&goalEditor.mode===kind&&String(goalEditor.targetRow.id)===String(row.id)&&(kind==='character'||(goalEditor.instance?.id||'')===(row.instance?.id||''))));
   card.classList.toggle('planned',Boolean(goal&&!goal.completed));
   card.classList.toggle('completed',Boolean(goal?.completed));
   card.classList.toggle('owned',Boolean(row.owned));
@@ -583,6 +583,7 @@ function openEditor(goal=null,{kind,row,instance=null}={}){
   $('goalAddCopy').hidden=mode!=='weapon';
   goalEditor={goal,targetRow,mode,draft,instance,checkbox,pausedInput,getLink};
   $('goalModal').hidden=false;
+  if(filter.tab!==mode){filter=createRosterFilter(mode);renderFilters();}renderRoster();
 }
 async function saveEditor(){
   const editor=goalEditor;if(!editor)return;
@@ -620,7 +621,7 @@ async function deleteEditor(){
   state.plans=state.plans.filter(p=>p.id!==g.id);
   // Keep the physical weapon instance available for future planning and character links.
   if(selectedGoalId===g.id)selectedGoalId=null;if(inventoryGoalId===g.id)inventoryGoalId=null;
-  $('goalModal').hidden=true;goalEditor=null;renderAll();save();
+  if(addingGoals)resetGoalEditor();else closeEditor();renderAll();save();
 }
 async function removeEditorWeapon(){
   const editor=goalEditor,instance=editor?.instance;if(!instance)return;
@@ -708,7 +709,7 @@ function installMaterialAdd(){
   document.addEventListener('scroll',()=>{if(materialAddContext)positionMaterialAdd();},true);
   window.addEventListener('resize',()=>{if(materialAddContext)positionMaterialAdd();});
 }
-function materialRow(item,shared){
+function materialRow(item){
   const row=document.createElement('div');row.className='material-row';
   const image=document.createElement('span');image.className='material-img';image.dataset.rank=String(item.rank);
   const icon=document.createElement('img');icon.loading='lazy';icon.alt='';icon.src=itemIconUrl(item.id);icon.onerror=()=>icon.remove();image.append(icon);
@@ -723,7 +724,6 @@ function materialRow(item,shared){
     const comparison=compareInventoryMaterial(state,item.id);
     const {manual,status,delta,synced:quantity}=comparison;
     if(status!=='exact'||manual===null||delta!==0){
-      const detail=document.createElement('div');detail.className='inventory-difference';
       const manualText=manual===null?'未记录':displayNum(manual);
       const reason=status==='minimum'?(manual!==null&&manual<quantity?' · 至少差 '+displayNum(quantity-manual):' · 下限待核对')
         :status==='unknown'?' · 未取得':delta===null?' · 新记录':' · 差值 '+(delta>0?'+':'')+displayNum(delta);
@@ -799,7 +799,7 @@ function renderResults(){
     for(const group of result.groups)for(const item of materialDisplayRows(group)){
       const tile=document.createElement('div');tile.className='result-material';
       const image=document.createElement('span');image.className='material-img result-material-img';image.dataset.rank=String(item.rank);
-      const img=document.createElement('img');img.loading='lazy';img.alt=item.name;img.src=itemIconUrl(item.id);image.append(img);
+      const img=document.createElement('img');img.loading='lazy';img.alt=item.name;img.src=itemIconUrl(item.id);img.onerror=()=>{img.remove();image.textContent=item.name;};image.append(img);
       if(item.craftable){const badge=document.createElement('span');badge.className='craft-tag';badge.textContent='可合成';image.append(badge);}
       const unknown=state.inventoryMode==='synced'&&!Object.hasOwn(inv,item.id),minimum=state.inventoryMode==='synced'&&state.syncedInventoryMinimum?.[item.id];
       const value=document.createElement('span');value.className='result-quantity '+(unknown?'unknown':item.stock>=item.displayNeed?'satisfied':'shortage');value.textContent=(unknown?'—':(minimum?'≥':'')+Math.min(item.stock,item.displayNeed))+'/'+item.displayNeed;
@@ -810,7 +810,7 @@ function renderResults(){
       const exp=result.experience, tile=document.createElement('div');tile.className='result-material';
       const image=document.createElement('span');image.className='material-img result-material-img';image.dataset.rank='4';
       const img=document.createElement('img');img.alt='角色经验（折合大英雄的经验）';img.src=itemIconUrl(104003);image.append(img);
-      const unknown=state.inventoryMode==='synced'&&EXPERIENCE_BOOKS.some(b=>!Object.hasOwn(inv,String(b.id)));
+      const unknown=state.inventoryMode==='synced'&&EXPERIENCE_BOOKS.some(b=>!Object.hasOwn(inv,String(b.id))||state.syncedInventoryMinimum?.[b.id]);
       const quantity=document.createElement('span');quantity.className='result-quantity '+(exp.lack===0?'satisfied':unknown?'unknown':'shortage');
       const fmt=n=>String(n/20);quantity.textContent=(unknown&&exp.lack?'≥':'')+fmt(exp.covered)+'/'+fmt(exp.total);
       tile.title=['角色经验（折合大英雄的经验）','需求：'+(exp.total*1000)+' 经验','现有库存可覆盖：'+(exp.covered*1000)+' 经验','剩余经验缺口：'+(exp.lack*1000)+' 经验','建议使用：'+EXPERIENCE_BOOKS.map((b,i)=>b.name+' × '+exp.used[i]).join('、'),'升级摩拉估算：'+exp.mora,'按当前等级初始经验计算；各突破阶段单独处理。',unknown?'部分同步经验书库存未知，请核对手动背包。':''].filter(Boolean).join('\n');
@@ -1141,7 +1141,7 @@ async function start(){
     const editor=goalEditor;if(!editor||editor.mode!=='weapon')return;
     const copy=makeWeaponInstance(editor.targetRow);
     const created=makeGoal('weapon',editor.targetRow,{instanceId:copy.id,current:copy});
-    state.weaponInstances.push(copy);state.plans.push(created);closeEditor();openEditor(created);renderAll();save();void reloadAllProfiles();
+    state.weaponInstances.push(copy);state.plans.push(created);openEditor(created);renderAll();save();void reloadAllProfiles();
   };
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('modal').hidden)closeModal(false);else if(!$('goalModal').hidden)closeEditor();}});
   $('accountSelect').onchange=e=>switchAccount(e.target.value);
