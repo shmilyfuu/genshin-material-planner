@@ -11,9 +11,12 @@ export function experienceSegments(range){
 }
 export function characterExperience(entries,inventory){
   const need=entries.flatMap(({plan})=>plan?.enabled===false||plan?.completed||!plan?.source?.selectedCharacterId?[]:experienceSegments(plan.config?.charLevel)).sort((a,b)=>b-a);
+  return allocateExperience(need,inventory,EXPERIENCE_BOOKS,200);
+}
+export function allocateExperience(need,inventory,materials,moraPerUnit){
   const total=need.reduce((a,b)=>a+b,0),remaining=[...need];
-  const stock=EXPERIENCE_BOOKS.map(b=>Math.max(0,Math.floor(safeEval(inventory?.[b.id]))));
-  const allocation=need.map(()=>[0,0,0]),unit=EXPERIENCE_BOOKS.map(b=>b.units);
+  const stock=materials.map(b=>Math.max(0,Math.floor(safeEval(inventory?.[b.id]))));
+  const allocation=need.map(()=>[0,0,0]),unit=materials.map(b=>b.units);
   // Higher denominations have priority over smaller ones; allocate complete
   // books first, then assign spare books to the largest residual cap segments.
   // Reserving these segments before using smaller books avoids lost coverage.
@@ -52,7 +55,7 @@ export function characterExperience(entries,inventory){
   const used=[0,0,0];for(const a of allocation)for(let k=0;k<3;k++)used[k]+=a[k];
   const covered=allocation.reduce((sum,a,i)=>sum+Math.min(need[i],a.reduce((n,count,k)=>n+count*unit[k],0)),0);
   const lack=total-covered,usedUnits=used.reduce((sum,n,k)=>sum+n*unit[k],0);
-  return {total,covered,lack,used,mora:(usedUnits+lack)*200};
+  return {total,covered,lack,used,mora:(usedUnits+lack)*moraPerUnit};
 }
 
 // Display integer Hero's Wit equivalents without concealing a positive shortage.

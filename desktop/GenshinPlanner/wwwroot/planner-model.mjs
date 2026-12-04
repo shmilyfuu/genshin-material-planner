@@ -34,6 +34,7 @@ export function makeGoal(kind,row,{id=newId('goal'),instanceId='',current=null}=
       selectedWeaponTag:row.sourceTag||'',selectedWeaponVersion:row.version||''});
     const max=weaponMaxAscension(row.rarity);
     config.weapAsc=[Math.max(0,Math.min(max,Math.trunc(Number(current?.ascension)||0))),max];
+    config.weapLevel=[Math.max(ASC_MIN[config.weapAsc[0]],Math.min(ASC_MAX[config.weapAsc[0]],Number(current?.level)||1)),ASC_MAX[max]];
   }
   return {id,kind,weaponInstanceId:kind==='weapon'?instanceId:'',linkedWeaponInstanceId:'',
     source,config,enabled:true,completed:false};
@@ -150,12 +151,23 @@ function aR(g){return g && g.completed!==true;}
 
 export function setGoalRangeValue(config,key,side,value,max){
   if(!Number.isFinite(value)||![0,1].includes(side))return;
-  if(key==='charLevel'&&!config.charLevel)config.charLevel=[ASC_MIN[config.charAsc[0]],ASC_MAX[config.charAsc[1]]];
+  const levelKey=key.startsWith('weap')?'weapLevel':'charLevel',ascKey=key.startsWith('weap')?'weapAsc':'charAsc';
+  const isLevel=key===levelKey,isAsc=key===ascKey;
+  const ascMax=key==='weapLevel'?(max===70?4:6):key==='weapAsc'?max:6;
+  if(isLevel&&!config[levelKey])config[levelKey]=[ASC_MIN[config[ascKey][0]],ASC_MAX[config[ascKey][1]]];
   const pair=config[key];if(!pair)return;
-  pair[side]=Math.max(key==='charLevel'?1:0,Math.min(max,Math.trunc(value)));
-  if(pair[0]>pair[1])pair[1-side]=pair[side];
-  if(key==='charLevel'){
-    for(let i=0;i<2;i++){const lv=pair[i];while(config.charAsc[i]>0&&lv<ASC_MIN[config.charAsc[i]])config.charAsc[i]--;while(config.charAsc[i]<6&&lv>ASC_MAX[config.charAsc[i]])config.charAsc[i]++;}
-    if(config.charAsc[0]>config.charAsc[1])config.charAsc[1]=config.charAsc[0];
-  }else if(key==='charAsc'&&config.charLevel){for(let i=0;i<2;i++)config.charLevel[i]=Math.max(ASC_MIN[pair[i]],Math.min(ASC_MAX[pair[i]],config.charLevel[i]));}
+  pair[side]=Math.max(isLevel?1:0,Math.min(max,Math.trunc(value)));
+  const movedOther=pair[0]>pair[1];if(movedOther)pair[1-side]=pair[side];
+  if(isLevel){
+    const asc=config[ascKey];
+    for(let i=0;i<2;i++){
+      const lv=pair[i];
+      while(asc[i]>0&&lv<ASC_MIN[asc[i]])asc[i]--;
+      while(asc[i]<ascMax&&lv>ASC_MAX[asc[i]])asc[i]++;
+    }
+    if(side===1||movedOther)while(asc[1]<ascMax&&pair[1]>=ASC_MIN[asc[1]+1])asc[1]++;
+    if(asc[0]>asc[1])asc[1]=asc[0];
+  }else if(isAsc&&config[levelKey]){
+    for(let i=0;i<2;i++)config[levelKey][i]=Math.max(ASC_MIN[pair[i]],Math.min(ASC_MAX[pair[i]],config[levelKey][i]));
+  }
 }

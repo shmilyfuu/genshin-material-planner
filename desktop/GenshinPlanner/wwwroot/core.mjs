@@ -279,6 +279,7 @@ export function normalizeState(input) {
       talentQ: normalizeRange(item.talentQ, 9),
       charAsc: normalizeRange(item.charAsc, 6),
       weapAsc: normalizeRange(item.weapAsc, 6),
+      ...(Array.isArray(item.weapLevel)&&item.weapLevel.length===2?{weapLevel:normalizeRange(item.weapLevel.map(n=>Math.max(1,Number(n)||1)),90)}:{}),
       ...(Array.isArray(item.charLevel)&&item.charLevel.length===2?{charLevel:normalizeRange(item.charLevel.map(n=>Math.max(1,Number(n)||1)),90)}:{})
     };
   };

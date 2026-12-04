@@ -1,3 +1,4 @@
+import {weaponExperience,WEAPON_ORES} from './weapon-exp.mjs';
 import {characterExperience,EXPERIENCE_BOOKS} from './character-exp.mjs';
 import {calcTieredDeficit, safeEval} from './core.mjs';
 import {weaponOrdinal} from './planner-model.mjs';
@@ -96,10 +97,10 @@ export function calculateMultiPlan(entries, inventory = {}) {
     }
   }
 
-  const experience=characterExperience(entries,inventory);
-  if(experience.total){
+  const experience=characterExperience(entries,inventory),weaponExp=weaponExperience(entries,inventory);
+  if(experience.total||weaponExp.total){
     const row=materials.get('202')||{id:'202',name:'摩拉',rank:3,kind:'基础材料',count:0};
-    row.count+=experience.mora;materials.set('202',row);
+    row.count+=experience.mora+weaponExp.mora;materials.set('202',row);
   }
   const parent = new Map([...materials.keys()].map(id => [id, id]));
   const find = (id) => {
@@ -163,7 +164,7 @@ export function calculateMultiPlan(entries, inventory = {}) {
     groups,
     hasAnyTarget,
     hasAnyDeficit: groups.some(group => group.hasDeficit),
-    incomplete, unavailable, experience,
+    incomplete, unavailable, experience, weaponExperience:weaponExp,
     materials: [...materials.values()]
   };
 }
@@ -190,6 +191,7 @@ export function collectInventoryCatalog(entries) {
   };
   add('basicInventory','摩拉', [{id:202,name:'摩拉',rank:3}]);
   if(entries.some(e=>e.plan?.source?.selectedCharacterId))add('basicInventory','角色经验材料',EXPERIENCE_BOOKS);
+  if(entries.some(e=>e.plan?.source?.selectedWeaponId))add('basicInventory','武器经验材料',WEAPON_ORES);
   for (const entry of [...entries].sort((a,b)=>String(a.plan?.id||a.characterProfile?.id||a.weaponProfile?.id||'').localeCompare(String(b.plan?.id||b.characterProfile?.id||b.weaponProfile?.id||'')))) {
     const character=entry.characterProfile;
     const weapon=entry.weaponProfile;
@@ -210,7 +212,7 @@ export function collectInventoryCatalog(entries) {
       add('cultInventory','培养素材',materials.matB || []);
     }
   }
-  const order=['摩拉','角色经验材料','区域特产','首领材料','周本材料','智识之冕','天赋书','角色突破石','武器突破材料'];
+  const order=['摩拉','角色经验材料','武器经验材料','区域特产','首领材料','周本材料','智识之冕','天赋书','角色突破石','武器突破材料'];
   for(const [key,groups] of Object.entries(sections)){
     const priority=title=>key==='cultInventory'?0:Math.max(0,order.indexOf(title));
     for(const group of groups)group.rows.sort((a,b)=>Number(a.id)-Number(b.id));

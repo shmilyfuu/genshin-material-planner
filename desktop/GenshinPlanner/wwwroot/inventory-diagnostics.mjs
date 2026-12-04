@@ -82,10 +82,10 @@ export function captureDiagnosticResponse(response){
     familyRows:familyIds.map(id=>({id,overall:overall?.filter(row=>idOf(row?.id)===id)??[],available:available?.filter(row=>idOf(row?.id)===id)??[]}))};
 }
 
-export const EXPERIENCE_DIAGNOSTIC_IDS=Object.freeze([104001,104002,104003]);
+export const EXPERIENCE_DIAGNOSTIC_IDS=Object.freeze([104001,104002,104003,104011,104012,104013]);
 export function captureExperienceObservation(response,items){
   const data=response?.data||{};
-  const select=rows=>Array.isArray(rows)?rows.filter(row=>EXPERIENCE_DIAGNOSTIC_IDS.includes(Number(row?.id))||/经验/.test(String(row?.name||row?.material_name||''))).map(row=>Object.fromEntries(['id','name','material_name','num','lack_num','rank','rarity','count'].filter(key=>Object.hasOwn(row,key)).map(key=>[key,row[key]]))):null;
+  const select=rows=>Array.isArray(rows)?rows.filter(row=>EXPERIENCE_DIAGNOSTIC_IDS.includes(Number(row?.id))||/经验|精锻|魔矿|良矿|杂矿/.test(String(row?.name||row?.material_name||''))).map(row=>Object.fromEntries(['id','name','material_name','num','lack_num','rank','rarity','count'].filter(key=>Object.hasOwn(row,key)).map(key=>[key,row[key]]))):null;
   const ranges=new Map();for(const item of items){const key=String(item.avatar_level_current)+'→'+String(item.avatar_level_target);ranges.set(key,(ranges.get(key)||0)+1);}
-  return {characterLevelRanges:Object.fromEntries(ranges),itemCount:items.length,weaponCount:items.filter(item=>item.weapon).length,has_user_info:data.has_user_info??null,dataKeys:Object.keys(data),overall_consume:select(data.overall_consume),available_material:select(data.available_material)};
+  return {characterLevelRanges:Object.fromEntries(ranges),itemCount:items.length,weaponCount:items.filter(item=>item.weapon).length,weaponLevelRanges:items.filter(item=>item.weapon).map(item=>({id:item.weapon.id,current:item.weapon.level_current,target:item.weapon.level_target})),has_user_info:data.has_user_info??null,dataKeys:Object.keys(data),overall_consume:select(data.overall_consume),available_material:select(data.available_material)};
 }
