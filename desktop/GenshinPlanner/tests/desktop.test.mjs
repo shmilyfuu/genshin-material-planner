@@ -18,7 +18,7 @@ test('桌面窗口使用可调整两栏、顶部培养区、日历和培养目�
   assert.ok(html.includes('class="deficit-rail"'));
   assert.equal((html.match(/class="column-resizer"/g)||[]).length,1);
   assert.ok(css.includes('minmax(82px,1fr)'));
-  assert.ok(css.includes('--strip-height:29px'));
+  assert.ok(css.includes('--strip-height:36px'));
   assert.ok(css.includes('16px;height:16px'));
   assert.ok(js.includes("bridge('ui.layout.load')"));
   assert.ok(js.includes("bridge('ui.layout.save'"));

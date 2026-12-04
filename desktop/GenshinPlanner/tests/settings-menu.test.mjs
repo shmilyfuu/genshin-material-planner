@@ -73,7 +73,7 @@ test('账号信息紧跟下拉框，状态栏位于工作区底部，更新进�
  assert.ok(app.includes("Math.floor(completed/total*100)"));
 });
 
-test('紧凑日历和培养条共享29px内容高度、10px区域间距及49px区域高度',()=>{
+test('日历和培养条共享36px图标高度、10px区域间距及56px区域高度',()=>{
  const html=read('index.html'),css=read('desktop.css'),app=read('desktop-app.mjs');
  const calendar=html.match(/<section class="calendar-strip"[\s\S]*?<\/section>/)[0];
  const goals=html.match(/<section class="active-goals-strip"[\s\S]*?<\/section>/)[0];
@@ -81,7 +81,7 @@ test('紧凑日历和培养条共享29px内容高度、10px区域间距及49px�
  assert.ok(goals.includes('<strong>正在培养</strong>'));
  assert.ok(!html.includes('strip-hint'));
  assert.ok(css.includes('--layout-gap:10px'));
- assert.ok(css.includes('--strip-height:29px;--strip-gap:4px;--strip-padding:var(--layout-gap)'));
+ assert.ok(css.includes('--strip-height:36px;--strip-gap:4px;--strip-padding:var(--layout-gap)'));
  assert.ok(css.includes('--strip-total:calc(var(--strip-height) + 2 * var(--strip-padding))'));
  assert.ok(css.includes('padding:var(--strip-padding) var(--layout-gap)'));
  assert.ok(css.match(/\.calendar-day\{[^}]*--day-gap:calc\(2 \* var\(--strip-gap\)\)[^}]*flex:0 0 auto[^}]*gap:var\(--day-gap\);padding:0 0 0 var\(--day-gap\)/));

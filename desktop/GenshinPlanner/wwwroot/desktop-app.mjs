@@ -560,7 +560,14 @@ function updateLinkedWeaponField(goal,body){
 }
 let addingGoals=false;
 function resetGoalEditor(){goalEditor=null;$('goalModalTitle').textContent='选择角色或武器';$('goalModalBody').textContent='选择左侧对象，配置培养目标。';$('goalSave').closest('.modal-actions').hidden=true;}
-function openGoalChooser(){addingGoals=true;$('goalModal').hidden=false;resetGoalEditor();renderRoster();}
+function sizeGoalModal(){
+  const modal=$('goalModal').querySelector('.goal-modal');
+  const scale=Number(getComputedStyle(modal).getPropertyValue('--goal-modal-scale'))||1.2;
+  modal.style.setProperty('--goal-modal-width',Math.min(1440,window.innerWidth*.96/scale)+'px');
+  modal.style.setProperty('--goal-modal-max-height',window.innerHeight*.92/scale+'px');
+  modal.style.setProperty('--goal-modal-grid-height',Math.min(760,window.innerHeight*.72/scale)+'px');
+}
+function openGoalChooser(){addingGoals=true;sizeGoalModal();$('goalModal').hidden=false;resetGoalEditor();renderRoster();}
 function openEditor(goal=null,{kind,row,instance=null}={}){
   if(!goal&&!row)return;
   const mode=goal?goalKind(goal):kind;
@@ -585,7 +592,7 @@ function openEditor(goal=null,{kind,row,instance=null}={}){
   $('goalRemoveCopy').hidden=!(mode==='weapon'&&instance&&state.weaponInstances.filter(w=>w.weaponId===instance.weaponId).length>1);
   $('goalAddCopy').hidden=mode!=='weapon';
   goalEditor={goal,targetRow,mode,draft,instance,checkbox,pausedInput,getLink};
-  $('goalModal').hidden=false;
+  sizeGoalModal();$('goalModal').hidden=false;
   if(filter.tab!==mode){filter=createRosterFilter(mode);renderFilters();}renderRoster();
 }
 async function saveEditor(){
@@ -815,7 +822,7 @@ function renderResults(){
       const image=document.createElement('span');image.className='material-img result-material-img';image.dataset.rank=String(String(item.id)==='202'?3:item.rank);
       const img=document.createElement('img');img.loading='lazy';img.alt=item.name;img.src=itemIconUrl(item.id);img.onerror=()=>{img.remove();image.textContent=item.name;};image.append(img);
       if(presentation.status==='craftable'){const badge=document.createElement('span');badge.className='craft-tag';badge.textContent='可合成';image.append(badge);}
-      const value=document.createElement('span');value.className='result-quantity '+presentation.status;value.textContent=presentation.text;
+      const value=document.createElement('span');value.className='result-quantity '+presentation.status+(String(item.id)==='202'?' mora-quantity':'');value.textContent=presentation.text;
       tile.title=[item.name,'库存：'+(unknown?'未知':(minimum?'至少 ':'')+displayNum(item.stock)),'直接需求：'+displayNum(item.count),'含合成消耗需求：'+displayNum(item.displayNeed),'实际刷取缺口：'+displayNum(item.lack),item.craftable?'现有材料可合成：'+item.craftable:'',single?'全部目标缺口：'+(global.get(String(item.id))?.lack||0):'',...(sources.get(String(item.id))||[]).map(x=>x.name+'：'+x.count)].filter(Boolean).join('\n');
       tile.append(image,value);grid.append(tile);
     }
@@ -1159,6 +1166,7 @@ async function start(){
   if(host){try{$('appVersion').textContent='v'+await bridge('app.version');}catch(e){toast('版本读取失败：'+e.message);}}
   $('modalCancel').onclick=()=>closeModal(false);$('modalConfirm').onclick=()=>closeModal(true);
   $('modalInput').onkeydown=e=>{if(e.key==='Enter')closeModal(true);};
+  window.addEventListener('resize',sizeGoalModal);
   $('addGoalButton').onclick=openGoalChooser;$('goalWindowClose').onclick=closeEditor;
   $('goalCancel').onclick=closeEditor;$('goalSave').onclick=()=>void saveEditor();$('goalDelete').onclick=()=>void deleteEditor();$('goalRemoveCopy').onclick=()=>void removeEditorWeapon();
   $('goalAddCopy').onclick=()=>{

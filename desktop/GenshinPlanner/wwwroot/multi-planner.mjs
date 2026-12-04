@@ -286,6 +286,7 @@ export function materialPresentation(item,{unknown=false,minimum=false}={}){
   const {stock,displayNeed,craftable=0,lack=0}=item;
   const status=stock>=displayNeed?'satisfied':craftable>0&&stock+craftable>=displayNeed&&lack===0?'craftable':unknown?'unknown':'shortage';
   const prefix=minimum&&status!=='satisfied'?'≥':'';
-  const text=(unknown&&status!=='satisfied'?'—':prefix+formatMaterialQuantity(item.id,Math.min(stock,displayNeed)))+'/'+formatMaterialQuantity(item.id,displayNeed);
+  const separator=String(item.id)==='202'?'\n/':'/';
+  const text=(unknown&&status!=='satisfied'?'—':prefix+formatMaterialQuantity(item.id,Math.min(stock,displayNeed)))+separator+formatMaterialQuantity(item.id,displayNeed);
   return {status,text};
 }
