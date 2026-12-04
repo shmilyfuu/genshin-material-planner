@@ -18,7 +18,7 @@ public partial class MainWindow : Window
     private static readonly HttpClient Http = new()
     {
         BaseAddress = new Uri("https://static.nanoka.cc/"),
-        Timeout = TimeSpan.FromSeconds(20)
+        Timeout = TimeSpan.FromSeconds(8)
     };
 
     private readonly string _dataDir = Path.Combine(AppContext.BaseDirectory, "data");
@@ -133,7 +133,12 @@ public partial class MainWindow : Window
                         using var request = new HttpRequestMessage(HttpMethod.Get, candidate);
                         request.Headers.TryAddWithoutValidation("Accept", "image/webp,image/png,image/jpeg,image/*;q=0.8");
                         using var response = await IconHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-                        if (!response.IsSuccessStatusCode) continue;
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            if ((int)response.StatusCode >= 500 || (int)response.StatusCode == 429)
+                                _imageHostCooldown[candidate.Host] = DateTimeOffset.UtcNow.AddSeconds(30);
+                            continue;
+                        }
                         var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token);
                         if (bytes.Length > 8 * 1024 * 1024 || ImageMime(bytes) is null) continue;
                         Directory.CreateDirectory(dir);
@@ -421,10 +426,10 @@ public partial class MainWindow : Window
             return body.ContainsKey("materials") || body.ContainsKey("upgrade_materials");
         }
         var result = await _resourceCache.ReadAsync(Http, path.TrimStart('/'), file, mode, age, Valid);
-        return new JsonObject { ["data"] = JsonNode.Parse(result.Content), ["source"] = result.Source, ["hash"] = result.Hash };
+        return new JsonObject { ["data"] = JsonNode.Parse(result.Content), ["source"] = result.Source, ["hash"] = result.Hash, ["error"] = result.Error };
     }
 
-    private static readonly HttpClient LunarisHttp = new() { BaseAddress = new Uri("https://api.lunaris.moe/"), Timeout = TimeSpan.FromSeconds(12) };
+    private static readonly HttpClient LunarisHttp = new() { BaseAddress = new Uri("https://api.lunaris.moe/"), Timeout = TimeSpan.FromSeconds(8) };
     private async Task<JsonNode> FetchLunarisAsync(JsonObject? data)
     {
         var path = data?["path"]?.GetValue<string>() ?? "";
@@ -443,7 +448,7 @@ public partial class MainWindow : Window
             return root.Any(e => Regex.IsMatch(e.Key, @"^\d+$") && e.Value is JsonObject);
         }
         var result = await _resourceCache.ReadAsync(LunarisHttp, path.TrimStart('/'), file, mode, TimeSpan.FromHours(24), Valid);
-        return new JsonObject { ["data"] = JsonNode.Parse(result.Content), ["source"] = result.Source, ["hash"] = result.Hash };
+        return new JsonObject { ["data"] = JsonNode.Parse(result.Content), ["source"] = result.Source, ["hash"] = result.Hash, ["error"] = result.Error };
     }
 
     private static readonly HttpClient ReleaseHttp = new() { Timeout = TimeSpan.FromSeconds(8) };
@@ -467,7 +472,7 @@ public partial class MainWindow : Window
                 && content.Contains("<table", StringComparison.OrdinalIgnoreCase);
         }
         var result = await _resourceCache.ReadAsync(ReleaseHttp, url, file, mode, TimeSpan.FromHours(12), Valid);
-        return new JsonObject { ["content"] = result.Content, ["source"] = result.Source, ["hash"] = result.Hash };
+        return new JsonObject { ["content"] = result.Content, ["source"] = result.Source, ["hash"] = result.Hash, ["error"] = result.Error };
     }
 
     private async Task<bool> SaveInventoryDiagnosticsAsync(JsonObject? data, bool experience = false)

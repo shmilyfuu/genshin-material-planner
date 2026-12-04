@@ -11,7 +11,7 @@ namespace GenshinPlanner;
 
 internal sealed class ResourceCache
 {
-    internal sealed record Result(string Content, string Source, string Hash);
+    internal sealed record Result(string Content, string Source, string Hash, string? Error = null);
     private sealed record Metadata(string Hash, string? ETag, DateTimeOffset? LastModified, DateTimeOffset CheckedAt);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.OrdinalIgnoreCase);
 
@@ -93,7 +93,7 @@ internal sealed class ResourceCache
             }
             catch (Exception e) when (cached is not null && (e is HttpRequestException or TaskCanceledException or IOException or JsonException or UnauthorizedAccessException or InvalidDataException))
             {
-                return new(cached, "stale-cache", hash!);
+                return new(cached, "stale-cache", hash!, e is TaskCanceledException ? "请求超时" : e.Message);
             }
         }
         finally { gate.Release(); }

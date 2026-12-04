@@ -219,7 +219,7 @@ for(const type of ['keydown','keyup','keypress','wheel','contextmenu']){
 }
 let lastStatus={text:'正在读取本地数据…',tone:'busy'};
 function renderStatus(){
-  const active=waitState.locked?{text:waitState.text,tone:'busy'}:[...statusTasks.values()].sort((a,b)=>b.priority-a.priority)[0]||(backgroundChecking?{text:'正在后台检查游戏资料…',tone:'busy'}:lastStatus);
+  const active=waitState.locked?{text:waitState.text,tone:'busy'}:[...statusTasks.values()].sort((a,b)=>b.priority-a.priority)[0]||(backgroundChecking?{text:backgroundSource||'正在后台检查游戏资料…',tone:'busy'}:lastStatus);
   const node=$('dataStatus');node.textContent=active.text;node.title=active.text;node.dataset.tone=active.tone;
   $('statusIndicator').dataset.tone=active.tone;
 }
@@ -272,7 +272,7 @@ function assetCandidates(url){
     const parsed=new URL(url,location.href),name=parsed.pathname.split('/').pop().replace(/\.(webp|png|jpe?g)$/i,'');
     if(parsed.hostname!=='static.nanoka.cc'||!/^UI_[A-Za-z0-9_-]+$/.test(name))return [url];
     const local='https://planner-assets.local'+parsed.pathname;
-    return host?[local+'?cache=only',url,local]:[url,...(name.startsWith('UI_ItemIcon_')?['https://api.lunaris.moe/data/assets/items/'+name+'.webp']:[])];
+    return host?[local]:[url,...(name.startsWith('UI_ItemIcon_')?['https://api.lunaris.moe/data/assets/items/'+name+'.webp']:[])];
   }catch{return [url];}
 }
 const assetSourceStats=new Map();
@@ -311,17 +311,34 @@ function loadAssetImage(src){
     img.src=src;
   });
 }
+const assetImages=new Map();
+function getAssetImage(url){
+  if(assetImages.has(url))return assetImages.get(url);
+  const candidates=assetCandidates(url);
+  const request=(async()=>{
+    for(const candidate of candidates){try{return await loadAssetImage(candidate);}catch{}}
+    throw Error('图片加载失败');
+  })();
+  assetImages.set(url,request);
+  request.catch(()=>{if(assetImages.get(url)===request)assetImages.delete(url);});
+  return request;
+}
+let assetWarmGeneration=0;
+async function warmCatalogImages(){
+  const generation=++assetWarmGeneration;
+  const urls=[...new Set([...characterList,...weaponList].map(row=>row.icon).filter(Boolean))];
+  let index=0;
+  await Promise.all(Array.from({length:4},async()=>{
+    while(generation===assetWarmGeneration&&!closing&&index<urls.length){
+      const url=urls[index++];try{await getAssetImage(url);}catch{}
+    }
+  }));
+}
 function appendAsset(holder,url,name){
   const fallback=document.createElement('span');fallback.className='asset-fallback';fallback.textContent=name||'图标';fallback.hidden=Boolean(url);holder.append(fallback);
   holder.dataset.assetKey=url||'missing:'+name;holder.dataset.assetState=url?'loading':'missing';scheduleAssetStatus();
   if(!url)return;
-  const candidates=assetCandidates(url);
-  const load=()=>loadAssetImage(candidates[0]).catch(()=>{
-    fallback.hidden=false;
-    if(candidates.length<2)throw Error('图片加载失败');
-    return Promise.any(candidates.slice(1).map(loadAssetImage));
-  });
-  load().then(img=>{fallback.hidden=true;holder.append(img);holder.dataset.assetState='ready';scheduleAssetStatus();}).catch(()=>{fallback.hidden=false;holder.dataset.assetState='missing';scheduleAssetStatus();});
+  getAssetImage(url).then(img=>{fallback.hidden=true;holder.append(img.cloneNode(false));holder.dataset.assetState='ready';scheduleAssetStatus();}).catch(()=>{fallback.hidden=false;holder.dataset.assetState='missing';scheduleAssetStatus();});
 }
 function thumb(icon,name,css=''){
   const holder=document.createElement('span');holder.className=css;
@@ -466,7 +483,7 @@ function rosterCard(row){
   card.setAttribute('role','button');card.setAttribute('aria-label',row.name+'，单击选择');
   card.dataset.rosterKey=selectionKey;if(goal)card.dataset.goalId=goal.id;
   card.dataset.rarity=String(row.rarity||'');
-  card.classList.toggle('selected',Boolean(goalEditor&&goalEditor.mode===kind&&String(goalEditor.targetRow.id)===String(row.id)&&(kind==='character'||(goalEditor.instance?.id||'')===(row.instance?.id||''))));
+  card.classList.toggle('selected',selectionKey===editorRosterKey());
   card.classList.toggle('planned',Boolean(goal&&!goal.completed));
   card.classList.toggle('completed',Boolean(goal?.completed));
   card.classList.toggle('owned',Boolean(row.owned));
@@ -513,13 +530,26 @@ function rosterCard(row){
   bindCard(card,onEdit,onEdit);
   return card;
 }
+function editorRosterKey(){
+  if(!goalEditor)return null;
+  const {mode,targetRow,instance}=goalEditor;
+  return mode==='weapon'&&instance?`${mode}:${instance.id}`:`${mode}:${targetRow.id}`;
+}
+function updateEditorRosterSelection(){
+  const selected=editorRosterKey();
+  for(const card of $('rosterGrid').querySelectorAll('[data-roster-key]')){
+    const active=card.dataset.rosterKey===selected;
+    card.classList.toggle('selected',active);
+    card.setAttribute('aria-pressed',String(active));
+  }
+}
 function renderRoster(){
   let rows=visibleRoster(state,filter.tab,characterList,weaponList,compareRosterRelease);
   rows=rows.filter(row=>matchesRosterFilter(row,filter,weaponAliases));
   $('rosterCount').textContent=rows.length+' 项';
   const area=$('rosterGrid');area.replaceChildren();
   if(!rows.length){area.innerHTML='<div class="empty-hint">暂无符合条件的对象，或正在加载资料。</div>';return;}
-  const frag=document.createDocumentFragment();for(const row of rows)frag.append(rosterCard(row));area.append(frag);
+  const frag=document.createDocumentFragment();for(const row of rows)frag.append(rosterCard(row));area.append(frag);updateEditorRosterSelection();
 }
 function addGoalFromRow(kind,row,instance){
   if(kind==='character'){
@@ -567,7 +597,7 @@ function weaponPicker(label,items,value,onChange){
       const image=thumb(item.row.icon,item.row.name,'weapon-picker-icon');image.dataset.rank=String(item.row.rarity);trigger.append(image);
       if(item.ordinal){const number=document.createElement('small');number.textContent='#'+item.ordinal;trigger.append(number);}
     }else{const text=document.createElement('span');text.textContent=item?.label||'请选择武器';trigger.append(text);}
-    const arrow=document.createElement('span');arrow.className='picker-arrow';arrow.textContent='⌄';trigger.append(arrow);
+    const arrow=document.createElement('span');arrow.className='picker-arrow';arrow.innerHTML=svg('chevron');trigger.append(arrow);
     for(const button of grid.children)button.classList.toggle('selected',button.dataset.value===selected);
   };
   for(const item of items){
@@ -603,7 +633,7 @@ function updateLinkedWeaponField(goal,body){
   return ()=>({selection,newWeaponId});
 }
 let addingGoals=false;
-function resetGoalEditor(){goalEditor=null;$('goalModalTitle').textContent='选择角色或武器';$('goalModalBody').textContent='选择左侧对象，配置培养目标。';$('goalCancel').disabled=true;$('goalSave').disabled=true;for(const id of ['goalAddCopy','goalRemoveCopy','goalDelete'])$(id).hidden=true;}
+function resetGoalEditor(){goalEditor=null;$('goalEditorFlags').replaceChildren();$('goalModalTitle').textContent='选择角色或武器';$('goalModalBody').textContent='选择左侧对象，配置培养目标。';$('goalCancel').disabled=true;$('goalSave').disabled=true;for(const id of ['goalAddCopy','goalRemoveCopy','goalDelete'])$(id).hidden=true;}
 function sizeGoalModal(){
   const modal=$('goalModal').querySelector('.goal-modal');
   const scale=Number(getComputedStyle(modal).getPropertyValue('--goal-modal-scale'))||1.2;
@@ -628,16 +658,16 @@ function openEditor(goal=null,{kind,row,instance=null}={}){
   const getLink=mode==='character'?updateLinkedWeaponField(draft,body):null;
   const completed=document.createElement('label');completed.className='goal-check';
   const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=draft.completed===true;
-  completed.append(checkbox,document.createTextNode('养成结束'));body.append(completed);
+  completed.append(checkbox,document.createTextNode('养成结束'));
   const paused=document.createElement('label');paused.className='goal-check';
   const pausedInput=document.createElement('input');pausedInput.type='checkbox';pausedInput.checked=draft.enabled===false;
-  paused.append(pausedInput,document.createTextNode('暂时暂停计算'));body.append(paused);
+  paused.append(pausedInput,document.createTextNode('暂停计算'));$('goalEditorFlags').replaceChildren(completed,paused);
   $('goalDelete').hidden=!goal;
   $('goalRemoveCopy').hidden=!(mode==='weapon'&&instance&&state.weaponInstances.filter(w=>w.weaponId===instance.weaponId).length>1);
   $('goalAddCopy').hidden=mode!=='weapon';
   goalEditor={goal,targetRow,mode,draft,instance,checkbox,pausedInput,getLink};
   sizeGoalModal();$('goalModal').hidden=false;
-  if(filter.tab!==mode){filter=createRosterFilter(mode);renderFilters();}renderRoster();
+  if(filter.tab!==mode){filter=createRosterFilter(mode);renderFilters();renderRoster();}else updateEditorRosterSelection();
 }
 async function saveEditor(){
   const editor=goalEditor;if(!editor)return;
@@ -953,11 +983,18 @@ function renderCalendar(){
 }
 function renderAll(){renderAccounts();renderGoals();renderFilters();renderRoster();renderInventory();renderResults();renderCalendar();scheduleAssetStatus();}
 // Each refresh builds a separate catalog/profile snapshot before changing the displayed data.
-function dataReader(mode,strict=false){
+const SOURCE_TIMEOUT=25000;
+function withinSourceDeadline(promise,deadline,label){
+  if(!deadline)return promise;
+  let timer;
+  return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+' 资料源超时')),Math.max(0,deadline-Date.now()));})]).finally(()=>clearTimeout(timer));
+}
+function dataReader(mode,strict=false,deadline=0){
   const requests=new Map();
   return path=>{
-    if(!requests.has(path))requests.set(path,bridge('data.fetch',{path,mode,maxAge:path==='/manifest.json'?21600000:path.endsWith('/character.json')||path.endsWith('/weapon.json')?43200000:86400000}).then(r=>{
-      if(strict&&r.source==='stale-cache')throw Error('远程资料暂时无法校验');
+    if(deadline&&Date.now()>=deadline)return Promise.reject(Error('Nanoka 资料源超时'));
+    if(!requests.has(path))requests.set(path,withinSourceDeadline(bridge('data.fetch',{path,mode,maxAge:path==='/manifest.json'?21600000:path.endsWith('/character.json')||path.endsWith('/weapon.json')?43200000:86400000}),deadline,'Nanoka').then(r=>{
+      if(strict&&r.source==='stale-cache')throw Error(path+'：'+(r.error||'远程资料暂时无法校验'));
       return r.data;
     }));
     return requests.get(path);
@@ -980,8 +1017,8 @@ function selectionCurrent(selection){
   return selection.account===state.activeAccountId&&selection.token===profileLoadToken
     &&JSON.stringify(selection.plans)===JSON.stringify(planSelection().plans);
 }
-async function loadCatalog(mode,strict=false){
-  const read=dataReader(mode,strict);
+async function loadCatalog(mode,strict=false,deadline=0){
+  const read=dataReader(mode,strict,deadline);
   const versions=readManifestVersions(await read('/manifest.json'));
   // The same version may be both live and latest.
   versions.live=versions.live||versions.latest;
@@ -994,10 +1031,11 @@ async function loadCatalog(mode,strict=false){
   const release=await loadReleaseMetadata(mode);
   return {versions,characters:attachReleaseDates(chars,'character',release.characterDates,release.bannerIndex),weapons:attachReleaseDates(weapons,'weapon',release.weaponDates,release.bannerIndex),read};
 }
-function lunarisReader(mode,strict=false){
+function lunarisReader(mode,strict=false,deadline=0){
  const requests=new Map();
  return path=>{
-   if(!requests.has(path))requests.set(path,bridge('data.lunaris',{path,mode}).then(r=>{if(strict&&r.source==='stale-cache')throw Error('Lunaris 资料暂时无法校验');return r.data;}));
+   if(deadline&&Date.now()>=deadline)return Promise.reject(Error('Lunaris 资料源超时'));
+   if(!requests.has(path))requests.set(path,withinSourceDeadline(bridge('data.lunaris',{path,mode}),deadline,'Lunaris').then(r=>{if(strict&&r.source==='stale-cache')throw Error(path+'：'+(r.error||'Lunaris 资料暂时无法校验'));return r.data;}));
    return requests.get(path);
  };
 }
@@ -1011,10 +1049,11 @@ async function readProfile(kind,row,read,lread){
  const raw=await read('/gi/'+encodeURIComponent(row.version)+'/zh/'+kind+'/'+row.id+'.json');
  return kind==='character'?parseCharacterDetail(raw,row):parseWeaponDetail(raw,row);
 }
-async function loadLunarisSnapshot(mode,strict=false){
- const lread=lunarisReader(mode,strict),read=dataReader('local');
- const version=lunarisVersion(await lread('/data/version.json'));
- if(listVersion.latest&&olderGameVersion(version,listVersion.latest))throw Error('Lunaris 游戏版本早于本地资料');
+async function loadLunarisSnapshot(mode,strict=false,deadline=0){
+ const onlineRead=lunarisReader(mode,strict,deadline),localRead=lunarisReader('local'),read=dataReader('local');
+ const version=lunarisVersion(await onlineRead('/data/version.json'));
+ if(listVersion.live&&olderGameVersion(version,listVersion.live))throw Error('Lunaris 游戏版本早于本地正式服资料');
+ const lread=path=>path.startsWith('/data/'+version+'/')?onlineRead(path):localRead(path);
  const base='/data/'+version;
  const [chars,weaps,items,release]=await Promise.all([lread(base+'/charlist.json'),lread(base+'/weaponlist.json'),lread(base+'/materiallist.json'),loadReleaseMetadata('prefer')]);
  if(!Object.keys(items).length)throw Error('Lunaris 材料目录为空');
@@ -1023,6 +1062,7 @@ async function loadLunarisSnapshot(mode,strict=false){
    const map=new Map(previous.map(row=>[row.id,row]));
    for(const row of rows){
      const old=map.get(row.id);
+     if(old?.version&&olderGameVersion(version,old.version))continue;
      // The Lunaris version list does not certify live versus preview. Retain known tags and release dates.
      map.set(row.id,{...row,sourceTag:old?.sourceTag||'',releaseDate:row.releaseDate||old?.releaseDate||''});
    }
@@ -1034,13 +1074,18 @@ async function loadLunarisSnapshot(mode,strict=false){
    const plan=selection.plans[i],profile=results[i][plan.kind==='character'?'characterProfile':'weaponProfile'];
    if(!profile)throw Error('Lunaris 当前培养目标资料不完整');
  }
- return {versions:{live:listVersion.live||'',latest:version},characters,weapons,read,lread,provider:'lunaris',selection,profiles:new Map(selection.plans.map((p,i)=>[p.id,results[i]]))};
+ return {versions:{live:listVersion.live||'',latest:listVersion.latest&&olderGameVersion(version,listVersion.latest)?listVersion.latest:version},characters,weapons,read,lread,provider:'lunaris',selection,profiles:new Map(selection.plans.map((p,i)=>[p.id,results[i]]))};
 }
-async function loadOnlineSnapshot(){
- try{return await loadSnapshot('check',true);}
+let backgroundSource='';
+async function loadOnlineSnapshot(report=()=>{}){
+ const attempt=(label,load)=>{
+   report('正在检查 '+label+' 游戏资料…');
+   const deadline=Date.now()+SOURCE_TIMEOUT;
+   return withinSourceDeadline(load(deadline),deadline,label);
+ };
+ try{return await attempt('Nanoka',deadline=>loadSnapshot('check',true,deadline));}
  catch(error){
-   setStatus('Nanoka 资料校验失败，正在尝试 Lunaris…','busy');
-   try{return await loadLunarisSnapshot('check',true);}
+   try{return await attempt('Lunaris',deadline=>loadLunarisSnapshot('check',true,deadline));}
    catch(other){throw Error('Nanoka：'+error.message+'；Lunaris：'+other.message);}
  }
 }
@@ -1055,8 +1100,8 @@ async function loadGoalProfile(plan,read,characters=characterList,weapons=weapon
   if(strict){const failed=data.find(r=>r.status==='rejected');if(failed)throw failed.reason;}
   return {characterProfile:data[0].status==='fulfilled'?data[0].value:null,weaponProfile:data[1].status==='fulfilled'?data[1].value:null};
 }
-async function loadSnapshot(mode,strict=false){
-  const catalog=await loadCatalog(mode,strict),selection=planSelection();
+async function loadSnapshot(mode,strict=false,deadline=0){
+  const catalog=await loadCatalog(mode,strict,deadline),selection=planSelection();
   const results=await Promise.all(selection.plans.map(plan=>loadGoalProfile(plan,catalog.read,catalog.characters,catalog.weapons,strict||mode==='local')));
   return {...catalog,selection,profiles:new Map(selection.plans.map((p,i)=>[p.id,results[i]]))};
 }
@@ -1084,17 +1129,19 @@ async function applyCatalog(snapshot){
   const token=++profileLoadToken,account=state.activeAccountId;
   listVersion=snapshot.versions;characterList=snapshot.characters;weaponList=snapshot.weapons;
   await commitProfiles(snapshot.profiles,token,account);
+  void warmCatalogImages();
 }
 async function loadLists(force=false){
   const generation=++catalogGeneration;
   return withWait('lists',force?'正在更新游戏资料…':'正在加载游戏资料…',20,async()=>{
-    taskStatus('lists','正在读取 Nanoka 角色和武器资料…');
+    const report=text=>taskStatus('lists',text);
+    report('正在读取本地游戏资料…');
     try{
       let snapshot;
-      if(force)snapshot=await loadOnlineSnapshot();
+      if(force)snapshot=await loadOnlineSnapshot(report);
       else{
         try{snapshot=await loadSnapshot('local',true);}
-        catch{try{snapshot=await loadSnapshot('prefer');}catch{try{snapshot=await loadLunarisSnapshot('local',true);}catch{snapshot=await loadOnlineSnapshot();}}}
+        catch{try{snapshot=await loadLunarisSnapshot('local',true);}catch{snapshot=await loadOnlineSnapshot(report);}}
       }
       if(generation!==catalogGeneration||closing)return false;
       await applyCatalog(snapshot);
@@ -1116,11 +1163,11 @@ async function checkCatalogInBackground(){
   const generation=catalogGeneration;
   backgroundChecking=true;renderStatus();
   try{
-    let snapshot=await loadOnlineSnapshot();
+    let snapshot=await loadOnlineSnapshot(text=>{backgroundSource=text;renderStatus();});
     while(!closing&&generation===catalogGeneration){
       if(!selectionCurrent(snapshot.selection)){
         // A different account or goal may have been selected during the network request.
-        const selection=planSelection(),read=dataReader('check',true);
+        const selection=planSelection(),read=snapshot.provider==='lunaris'?dataReader('local'):dataReader('normal');
         const results=await Promise.all(selection.plans.map(plan=>loadGoalProfile(plan,read,snapshot.characters,snapshot.weapons,true,snapshot.lread)));
         snapshot={...snapshot,selection,profiles:new Map(selection.plans.map((p,i)=>[p.id,results[i]]))};
         continue;
@@ -1130,8 +1177,8 @@ async function checkCatalogInBackground(){
       await withWait('lists','正在应用新游戏资料…',20,()=>applyCatalog(snapshot));
       setStatus(snapshot.provider==='lunaris'?'已应用 Lunaris 备用资料 · 正式/前瞻状态待核对':'游戏资料已更新','success');return;
     }
-  }catch(e){if(generation===catalogGeneration&&!closing)setStatus('资料校验暂未完成，继续使用本地缓存','');}
-  finally{backgroundChecking=false;renderStatus();}
+  }catch(e){if(generation===catalogGeneration&&!closing)setStatus('资料校验暂未完成，继续使用本地缓存：'+e.message,'');}
+  finally{backgroundChecking=false;backgroundSource='';renderStatus();}
 }
 async function reloadAllProfiles(force=false){
   return withWait('profiles','正在加载培养资料…',10,async()=>{
@@ -1278,12 +1325,12 @@ async function start(){
   $('modalInput').onkeydown=e=>{if(e.key==='Enter')closeModal(true);};
   window.addEventListener('resize',sizeGoalModal);
   $('addGoalButton').onclick=openGoalChooser;$('goalWindowClose').onclick=closeEditor;
-  $('goalCancel').onclick=()=>{resetGoalEditor();renderRoster();};$('goalSave').onclick=()=>void saveEditor();$('goalDelete').onclick=()=>void deleteEditor();$('goalRemoveCopy').onclick=()=>void removeEditorWeapon();
+  $('goalCancel').onclick=()=>{resetGoalEditor();updateEditorRosterSelection();};$('goalSave').onclick=()=>void saveEditor();$('goalDelete').onclick=()=>void deleteEditor();$('goalRemoveCopy').onclick=()=>void removeEditorWeapon();
   $('goalAddCopy').onclick=()=>{
     const editor=goalEditor;if(!editor||editor.mode!=='weapon')return;
     openEditor(null,{kind:'weapon',row:editor.targetRow,instance:null});
   };
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('modal').hidden)closeModal(false);else if(!$('goalModal').hidden){resetGoalEditor();renderRoster();}}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('modal').hidden)closeModal(false);else if(!$('goalModal').hidden){resetGoalEditor();updateEditorRosterSelection();}}});
   $('accountSelect').onchange=e=>switchAccount(e.target.value);
   $('applyInventoryButton').onclick=()=>void confirmInventoryApplication();
   for(const button of document.querySelectorAll('[data-inventory-mode]'))button.onclick=()=>{
