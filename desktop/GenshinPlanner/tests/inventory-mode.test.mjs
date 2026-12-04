@@ -102,7 +102,7 @@ test('追加浮层采用原生表单确认、独立定位及手动库存范围',
  assert.ok(js.includes("panel.addEventListener('submit'"));
  assert.ok(js.includes("state.activeAccountId===context.accountId"));
  assert.ok(js.includes("&&state.inventoryMode==='manual'&&!waitState.locked&&!closing"));
- assert.ok(js.includes("controls.append(arrows,add)"));
+ assert.ok(js.includes("controls.append(add)"));assert.ok(js.includes("input.addEventListener('click',()=>input.select())"));
  assert.ok(js.includes("context.input.value=String(total);updateMaterialCount"));
  assert.match(js,/function renderInventory\(\)\s*\{\s*closeMaterialAdd\(\);/);
  assert.ok(js.includes("if(locked)closeMaterialAdd();"));
