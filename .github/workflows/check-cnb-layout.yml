@@ -1,0 +1,39 @@
+name: Check CNB repository layout
+on:
+  push:
+    branches: [test/material-workbench]
+    paths: ['.github/workflows/check-cnb-layout.yml']
+permissions:
+  contents: write
+jobs:
+  inspect:
+    if: github.event.head_commit.message == 'Inspect CNB project categories'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm test release status
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release edit desktop-v0.6.4.2 --prerelease --latest=false
+          gh release edit desktop-v0.6.4 --latest
+      - name: Inspect CNB release names and attachment inventory
+        env:
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          CNB_REPO: ${{ vars.CNB_REPO }}
+        run: |
+          python3 -m pip install requests
+          python3 - <<'PY'
+          import importlib.util
+          from pathlib import Path
+          spec=importlib.util.spec_from_file_location("publisher",Path(".github/scripts/publish-cnb.py"))
+          p=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(p)
+          if p.REPO != "ethanshmily/github-mirror" or not p.TOKEN:
+              raise RuntimeError("CNB repository configuration missing or invalid")
+          for r in p.releases():
+              d=p.release_detail(r)
+              print(d["tag_name"], "prerelease="+str(d.get("prerelease")), sorted(p.asset_names(d)), flush=True)
+          PY
