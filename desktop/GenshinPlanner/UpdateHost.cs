@@ -197,7 +197,14 @@ internal sealed class UpdateHost
             ?? throw new InvalidDataException("更新文件缺失：" + name);
         string AssetUrl(JsonNode asset, string name)
         {
-            if (cnb) return $"{MirrorBase}{MirrorProject}/{name}";
+            if (cnb)
+            {
+                var expectedTag = MirrorProject + (version.Revision > 0 ? "-test" : "");
+                var downloadTag = release["download_tag"]?.GetValue<string>() ?? MirrorProject;
+                if (downloadTag != expectedTag && downloadTag != MirrorProject)
+                    throw new InvalidDataException("CNB 下载分类无效。");
+                return $"{MirrorBase}{downloadTag}/{name}";
+            }
             var raw = asset["browser_download_url"]?.GetValue<string>() ?? "";
             var expected = $"https://github.com/{Repository}/releases/download/{tag}/{name}";
             if (raw == expected) return raw;

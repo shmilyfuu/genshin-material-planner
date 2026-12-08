@@ -272,104 +272,181 @@ def retained(entries):
         (e for e in entries if e["prerelease"] is pre), key=release_version, reverse=True)[:3]), key=release_version, reverse=True)
 
 
-def prune(release, kept):
+def channel_tag(pre):
+    return PROJECT + ("-test" if pre else "")
+
+
+def channel_release(pre):
+    tag = channel_tag(pre)
+    title = "原神养成规划 · " + ("测试版" if pre else "正式版")
+    release = get_release(tag, title, pre)
+    if release.get("name") != title or bool(release.get("prerelease")) != pre:
+        api("PATCH", f"/{REPO}/-/releases/{quote(str(release['id']), safe='')}",
+            data={"name": title, "prerelease": pre, "make_latest": "false"}, operation="channel metadata")
+        release = release_detail(release)
+    return release
+
+
+def github_assets(version):
+    headers = {"Accept": "application/vnd.github+json"}
+    token = os.environ.get("GH_TOKEN", "")
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    response = requests.get("https://api.github.com/repos/shmilyfuu/genshin-material-planner/releases/tags/desktop-v" + version,
+                            timeout=(20, 60), headers=headers)
+    if response.status_code != 200:
+        raise RuntimeError("GitHub archive unavailable: " + version)
+    release = response.json()
+    if release.get("tag_name") != "desktop-v" + version or release.get("draft") or bool(release.get("prerelease")) != (version.count(".") == 3):
+        raise RuntimeError("GitHub archive identity mismatch: " + version)
+    return {a["name"]: a for a in release["assets"]}
+
+
+def validate_archive(record):
+    version = record["tag_name"].removeprefix(PROJECT + "-v")
+    archived = github_assets(version)
+    for asset in record["assets"]:
+        remote = archived.get(asset["name"], {})
+        if remote.get("digest") != asset["digest"] or remote.get("size") != asset["size"]:
+            raise RuntimeError("GitHub archive metadata mismatch: " + asset["name"])
+
+
+def seed_formal(root):
+    version = "0.6.4"
+    assets = github_assets(version)
+    name = "GenshinPlanner-WebView2-v" + version + "-win-x64.zip"
+    record = {"tag_name": PROJECT + "-v" + version, "draft": False, "prerelease": False, "assets": []}
+    for filename in (name, name + ".sha256"):
+        asset = assets[filename]
+        digest = asset["digest"]
+        expected_url = f"https://github.com/shmilyfuu/genshin-material-planner/releases/download/desktop-v{version}/{filename}"
+        if asset["browser_download_url"] != expected_url or not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
+            raise RuntimeError("Invalid GitHub archive")
+        path = root / filename
+        with requests.get(expected_url, stream=True, timeout=(20,120)) as response:
+            response.raise_for_status()
+            total = 0
+            with path.open("wb") as out:
+                for chunk in response.iter_content(1024*1024):
+                    total += len(chunk)
+                    if total > asset["size"]:
+                        raise RuntimeError("GitHub archive size exceeded")
+                    out.write(chunk)
+        if total != asset["size"] or "sha256:" + sha(path) != digest:
+            raise RuntimeError("GitHub archive digest mismatch")
+        record["assets"].append({"name": filename, "size": total, "digest": digest})
+    record["assets"].sort(key=lambda a:a["name"])
+    return record
+
+
+def migrate_record(record, release, root, local=False):
+    version = release_version(record)
+    tag = channel_tag(record["prerelease"])
+    source_tag = record.get("download_tag", PROJECT)
+    if source_tag not in (PROJECT, tag):
+        raise RuntimeError("Invalid source channel")
+    validate_archive(record)
+    existing = asset_names(release_detail(release))
+    for asset in reversed(record["assets"]):
+        name = asset["name"]
+        path = root / name
+        if not local:
+            if name in existing:
+                public_download(tag, name, path, asset["size"])
+            else:
+                public_download(source_tag, name, path, asset["size"])
+        if path.stat().st_size != asset["size"] or "sha256:" + sha(path) != asset["digest"]:
+            raise RuntimeError("Source digest mismatch: " + name)
+        if name in existing:
+            verify(tag, path, asset["digest"][7:])
+        else:
+            upload(release, tag, path)
+    return {**record, "download_tag": tag}
+
+
+def prune(release, kept, pre):
     current = release_detail(release)
-    keep = {asset["name"] for record in kept for asset in record["assets"]}
-    thresholds = {}
-    for pre in (False, True):
-        versions = [release_version(r) for r in kept if r["prerelease"] is pre]
-        if len(versions) == 3:
-            thresholds[pre] = min(versions)
-    # A failed cleanup is retried on the next publication; never delete a
-    # newer unindexed version or assets belonging to another project.
-    by_version = {}
-    for asset in current.get("assets", []):
-        match = re.fullmatch(r"GenshinPlanner-WebView2-v(\d+\.\d+\.\d+(?:\.\d+)?)(-test)?-win-x64\.zip(?:\.sha256)?", asset.get("name", ""))
-        if match and bool(match[2]) == (match[1].count(".") == 3):
-            by_version.setdefault(match[1], []).append(asset)
-    for version, assets in by_version.items():
-        parts = tuple(map(int, version.split(".")))
-        cutoff = thresholds.get(len(parts) == 4)
-        if cutoff is None or parts >= cutoff or any(a["name"] in keep for a in assets):
+    tag = channel_tag(pre)
+    keep = {a["name"] for r in kept if r["prerelease"] is pre for a in r["assets"]}
+    versions = [release_version(r) for r in kept if r["prerelease"] is pre]
+    cutoff = min(versions) if len(versions) == 3 else None
+    migrated = {a["name"] for r in kept if r["prerelease"] is not pre for a in r["assets"]}
+    for asset in current.get("assets") or []:
+        name = asset.get("name","")
+        match = re.fullmatch(r"GenshinPlanner-WebView2-v(\d+\.\d+\.\d+(?:\.\d+)?)(-test)?-win-x64\.zip(?:\.sha256)?", name)
+        if not match or bool(match[2]) != (match[1].count(".") == 3) or name in keep:
             continue
-        # GitHub is the historical archive. Confirm the exact attachments
-        # before deleting any CNB copy, including retry after a partial prune.
-        token = os.environ.get("GH_TOKEN", "")
-        headers = {"Accept": "application/vnd.github+json"}
-        if token:
-            headers["Authorization"] = "Bearer " + token
-        gh = requests.get("https://api.github.com/repos/shmilyfuu/genshin-material-planner/releases/tags/desktop-v" + version,
-                          timeout=(20, 60), headers=headers)
-        if gh.status_code != 200:
-            raise RuntimeError("GitHub archive unavailable for CNB cleanup: " + version)
-        archive = gh.json()
-        if archive.get("draft") or bool(archive.get("prerelease")) != (len(parts) == 4):
-            raise RuntimeError("GitHub archive channel mismatch: " + version)
-        archived = {a["name"]: a for a in archive.get("assets", [])}
-        for asset in assets:
-            remote = archived.get(asset["name"], {})
-            digest = remote.get("digest", "")
-            if not re.fullmatch(r"sha256:[a-f0-9]{64}", digest or "") or remote.get("size") != asset.get("size"):
-                raise RuntimeError("GitHub archive metadata mismatch: " + asset["name"])
-            # CNB metadata may omit its digest; check the actual public file.
-            if asset.get("digest") != digest:
-                with tempfile.TemporaryDirectory() as tmp:
-                    path = Path(tmp) / asset["name"]
-                    public_download(TAG, asset["name"], path, remote["size"])
-                    if sha(path) != digest[7:]:
-                        raise RuntimeError("CNB archive digest mismatch: " + asset["name"])
-        for asset in assets:
-            api("DELETE", f"/{REPO}/-/releases/{quote(str(current['id']), safe='')}/assets/{quote(str(asset['id']), safe='')}",
-                allowed=(200, 204), operation="asset deletion")
-            log("Removed old CNB asset: " + asset["name"])
+        parts = tuple(map(int, match[1].split(".")))
+        other = bool(match[2]) != pre
+        if other:
+            if not (not pre and bool(match[2])):
+                continue
+            test_versions = [release_version(r) for r in kept if r["prerelease"]]
+            if name not in migrated and (len(test_versions) != 3 or parts >= min(test_versions)):
+                continue
+        elif cutoff is None or parts >= cutoff:
+            continue
+        remote = github_assets(match[1]).get(name,{})
+        digest = remote.get("digest","")
+        if not re.fullmatch(r"sha256:[a-f0-9]{64}",digest or "") or remote.get("size") != asset.get("size"):
+            raise RuntimeError("Archive metadata mismatch: " + name)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/name
+            public_download(tag,name,path,remote["size"])
+            if "sha256:" + sha(path) != digest:
+                raise RuntimeError("Archive digest mismatch: " + name)
+        api("DELETE", f"/{REPO}/-/releases/{quote(str(current['id']), safe='')}/assets/{quote(str(asset['id']), safe='')}",
+            allowed=(200,204), operation="asset deletion")
+        log("Removed archived CNB attachment: " + name)
+
 
 def main():
-    if not TOKEN:
-        raise RuntimeError("CNB_TOKEN is missing")
-    if REPO != "ethanshmily/github-mirror":
-        raise RuntimeError("CNB_REPO must be ethanshmily/github-mirror")
+    if not TOKEN or REPO != "ethanshmily/github-mirror":
+        raise RuntimeError("CNB repository configuration invalid")
     if not re.fullmatch(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:\.[1-9]\d*)?", VERSION):
         raise RuntimeError("Invalid VERSION")
     expected = {name: sha(ROOT / name) for name in NAMES}
-    sidecar = (ROOT / NAMES[1]).read_text(encoding="utf-8-sig").split()[0].lower()
-    if sidecar != expected[NAMES[0]]:
+    if (ROOT/NAMES[1]).read_text(encoding="utf-8-sig").split()[0].lower()!=expected[NAMES[0]]:
         raise RuntimeError("Source checksum mismatch")
-    release = get_release(TAG, "原神养成规划")
-    existing = asset_names(release)
-    for name in reversed(NAMES):
-        if name in existing:
-            verify(TAG, ROOT / name, expected[name])
-        else:
-            upload(release, TAG, ROOT / name)
     record = {"tag_name": VERSION_TAG, "prerelease": PRE, "draft": False,
-              "assets": [{"name": n, "digest": "sha256:" + expected[n],
-                          "size": (ROOT / n).stat().st_size} for n in sorted(NAMES)]}
+              "assets": [{"name": n, "digest": "sha256:" + expected[n], "size": (ROOT/n).stat().st_size} for n in sorted(NAMES)]}
     index_release = get_release("manifests", "Software release manifests")
     index_name = PROJECT + ".json"
     with tempfile.TemporaryDirectory() as tmp:
-        index = Path(tmp) / index_name
+        root = Path(tmp)
+        index = root/index_name
         entries = []
-        index_exists = index_name in asset_names(index_release)
-        if index_exists:
-            public_download("manifests", index_name, index, 4 * 1024 * 1024)
+        exists = index_name in asset_names(index_release)
+        if exists:
+            public_download("manifests", index_name, index, 4*1024*1024)
             manifest = json.loads(index.read_bytes())
-            if manifest.get("schema") != 1 or manifest.get("project") != PROJECT:
-                raise RuntimeError("Existing manifest schema mismatch")
+            if manifest.get("schema")!=1 or manifest.get("project")!=PROJECT or not isinstance(manifest.get("releases"),list):
+                raise RuntimeError("Invalid project manifest")
             entries = manifest["releases"]
-            if not isinstance(entries, list):
-                raise RuntimeError("Invalid existing manifest release list")
-        previous = next((entry for entry in entries if entry["tag_name"] == VERSION_TAG), None)
-        if previous is not None and previous != record:
+        previous = next((e for e in entries if e["tag_name"]==VERSION_TAG),None)
+        if previous is not None and {k:v for k,v in previous.items() if k!="download_tag"}!=record:
             raise RuntimeError("Immutable release record changed")
-        entries = retained([entry for entry in entries if entry["tag_name"] != VERSION_TAG] + [record])
-        content = (json.dumps({"schema": 1, "project": PROJECT, "releases": entries}, ensure_ascii=False, indent=2) + "\n").encode()
-        if index.exists() and index.read_bytes() == content:
-            log("CNB manifest unchanged")
-        else:
+        entries = [e for e in entries if e["tag_name"]!=VERSION_TAG]+[record]
+        seeded = None
+        if not any(not e["prerelease"] for e in entries):
+            seeded = seed_formal(root)
+            entries.append(seeded)
+        selected = retained(entries)
+        releases_by_channel = {pre:channel_release(pre) for pre in (False,True)}
+        kept = []
+        for entry in selected:
+            local = entry["tag_name"]==VERSION_TAG
+            if local:
+                for asset in entry["assets"]:
+                    (root/asset["name"]).write_bytes((ROOT/asset["name"]).read_bytes())
+            kept.append(migrate_record(entry,releases_by_channel[entry["prerelease"]],root,local or entry is seeded))
+        content=(json.dumps({"schema":1,"project":PROJECT,"releases":kept},ensure_ascii=False,indent=2)+"\n").encode()
+        if not index.exists() or index.read_bytes()!=content:
             index.write_bytes(content)
-            upload(index_release, "manifests", index, overwrite=index_exists)
-        prune(release, entries)
-    log(f"CNB release and manifest verified: {VERSION_TAG}")
+            upload(index_release,"manifests",index,overwrite=exists)
+        for pre,release in releases_by_channel.items():
+            prune(release,kept,pre)
+    log("CNB channel releases and manifest verified: "+VERSION_TAG)
 
 
 if __name__ == "__main__":

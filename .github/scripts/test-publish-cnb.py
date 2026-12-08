@@ -16,6 +16,9 @@ class Retention(unittest.TestCase):
         rows = [record(v) for v in ("0.6.8","0.6.9","0.6.10","0.6.11","0.6.11.1","0.6.11.2","0.6.11.9","0.6.11.10")]
         kept = [r["tag_name"] for r in p.retained(rows)]
         self.assertEqual(set(kept), {p.PROJECT+"-v"+v for v in ("0.6.9","0.6.10","0.6.11","0.6.11.2","0.6.11.9","0.6.11.10")})
+    def test_channel_tags(self):
+        self.assertEqual(p.channel_tag(False),p.PROJECT)
+        self.assertEqual(p.channel_tag(True),p.PROJECT+"-test")
     def test_reject_cross_project(self):
         r = record("0.6.4")
         r["tag_name"] = "other-v0.6.4"

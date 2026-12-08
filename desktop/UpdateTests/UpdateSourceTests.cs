@@ -38,6 +38,7 @@ internal static class UpdateSourceTests
         return new
         {
             tag_name = mirror ? Project + "-v" + version : tag, draft, prerelease,
+            download_tag = mirror ? Project + "-test" : null,
             assets = new[] { file, file + ".sha256" }.Select(name => new
             {
                 name, size = name.EndsWith(".sha256") ? 66L : 123L,
@@ -115,7 +116,7 @@ internal static class UpdateSourceTests
             Require(calls.SequenceEqual(new[]{"cnb.cool"}),"CNB preference ignored");
             release = await UpdateHost.CheckSourcesAsync(http,current,preferCnb:true,acceptTests:true);
             Require(release is {CNB:true} && release.Version == new Version(0,6,4,3),"CNB test selection failed");
-            Require(release!.ZipUrl == Mirror + Project + "/GenshinPlanner-WebView2-v0.6.4.3-test-win-x64.zip","Test asset URL incorrect");
+            Require(release!.ZipUrl == Mirror + Project + "-test/GenshinPlanner-WebView2-v0.6.4.3-test-win-x64.zip","Test asset URL incorrect");
             release = await UpdateHost.CheckSourcesAsync(http,current,acceptTests:true);
             Require(release is {CNB:false} && release.Version == new Version(0,6,4,3),"GitHub test selection failed");
             release = await UpdateHost.FindReleaseAsync(http,true,current,new Version(0,6,4,3),acceptTests:true);
