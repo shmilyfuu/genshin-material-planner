@@ -201,7 +201,7 @@ public partial class MainWindow : Window
                 "update.install" => await _updates.PrepareAsync(data?["version"]?.GetValue<string>() ?? "", ReportUpdateProgress),
                 "update.switchSource" => await _updates.SwitchSourceAsync(),
                 "ui.layout.load" => ReadLayout(),
-                "ui.layout.save" => SaveColumns(data),
+                "ui.layout.save" => SaveLayout(data),
                 "storage.load" => await LoadStateAsync(),
                 "storage.save" => await SaveStateAsync(data),
                 "data.fetch" => await FetchNanokaAsync(data),
@@ -271,7 +271,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private bool SaveColumns(JsonObject? data)
+    private bool SaveLayout(JsonObject? data)
     {
         const int columnCount = 2;
         if (data?["layout"]?["columns"] is not JsonArray values || values.Count != columnCount)
@@ -287,6 +287,8 @@ public partial class MainWindow : Window
         }
         var layout = ReadLayout();
         layout["columns"] = new JsonArray(columns.Select(v => JsonValue.Create(v)).ToArray());
+        if (data?["layout"]?["summaryOnlyShort"] is JsonValue preference && preference.TryGetValue<bool>(out var onlyShort))
+            layout["summaryOnlyShort"] = onlyShort;
         WriteLayout(layout);
         return true;
     }

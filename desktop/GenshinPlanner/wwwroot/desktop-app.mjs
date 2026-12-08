@@ -134,25 +134,26 @@ function displayColumns(){
     handle.setAttribute('aria-valuenow',String(columnWidths.slice(0,index+1).reduce((a,b)=>a+b,0)));
   }
 }
-function saveColumns(){
+function saveLayout(){
   clearTimeout(layoutSaveTimer);
-  const layout={columns:[...columnWidths]};
-  const operation=layoutSaveChain.catch(()=>{}).then(()=>bridge('ui.layout.save',{layout}));layoutSaveChain=operation;void operation.catch(e=>setStatus('保存列宽失败：'+e.message,'error'));return operation;
+  const layout={columns:[...columnWidths],summaryOnlyShort};
+  const operation=layoutSaveChain.catch(()=>{}).then(()=>bridge('ui.layout.save',{layout}));layoutSaveChain=operation;void operation.catch(e=>setStatus('保存界面设置失败：'+e.message,'error'));return operation;
 }
-function deferSaveColumns(){
+function deferSaveLayout(){
   clearTimeout(layoutSaveTimer);
-  layoutSaveTimer=setTimeout(saveColumns,350);
+  layoutSaveTimer=setTimeout(saveLayout,350);
 }
 async function initializeColumns(){
   const root=$('workbench');
   try{
     const saved=await bridge('ui.layout.load');
+    summaryOnlyShort=saved?.summaryOnlyShort===true;
     if(Array.isArray(saved?.columns)&&saved.columns.length===2&&saved.columns.every(v=>Number.isFinite(v)&&v>0)){
       columnWidths=saved.columns.map(Number);
     }
-  }catch(e){setStatus('读取列宽失败：'+e.message,'error');}
+  }catch(e){setStatus('读取界面设置失败：'+e.message,'error');}
   displayColumns();
-  const observer=new ResizeObserver(()=>{displayColumns();deferSaveColumns();});
+  const observer=new ResizeObserver(()=>{displayColumns();deferSaveLayout();});
   observer.observe(root);
   for(const handle of root.querySelectorAll('.column-resizer')){
     const index=Number(handle.dataset.divider);
@@ -173,7 +174,7 @@ async function initializeColumns(){
         handle.removeEventListener('pointerup',finish);
         handle.removeEventListener('pointercancel',finish);
         handle.classList.remove('dragging');document.body.classList.remove('resizing-columns');
-        saveColumns();
+        saveLayout();
       };
       handle.addEventListener('pointermove',drag);
       handle.addEventListener('pointerup',finish);
@@ -186,7 +187,7 @@ async function initializeColumns(){
       const bounded=Math.max(COLUMN_MIN[index]-columnWidths[index],
         Math.min(columnWidths[index+1]-COLUMN_MIN[index+1],delta));
       columnWidths[index]+=bounded;columnWidths[index+1]-=bounded;
-      displayColumns();saveColumns();
+      displayColumns();saveLayout();
     });
   }
 }
@@ -238,7 +239,7 @@ function snapshot(){
 }
 function flushSave(){clearTimeout(saveTimer);if(!storageReady)return Promise.reject(Error('本地规划尚未成功读取。'));const data=snapshot();const operation=writeChain.catch(()=>{}).then(()=>bridge('storage.save',{state:data}));writeChain=operation;return operation;}
 function scheduleSave(){if(!storageReady||closing)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flushSave().catch(e=>setStatus('保存失败：'+e.message,'error')),300);}
-async function prepareClose(){if(closing)return;closing=true;renderWaitState();try{if(storageReady)await flushSave();await saveColumns();await bridge('app.closeReady',{ok:true});}catch(e){try{const accepted=await bridge('app.closeReady',{ok:false,error:e.message});if(accepted)return;}catch(error){setStatus('退出失败：'+error.message,'error');}closing=false;renderWaitState();}}
+async function prepareClose(){if(closing)return;closing=true;renderWaitState();try{if(storageReady)await flushSave();await saveLayout();await bridge('app.closeReady',{ok:true});}catch(e){try{const accepted=await bridge('app.closeReady',{ok:false,error:e.message});if(accepted)return;}catch(error){setStatus('退出失败：'+error.message,'error');}closing=false;renderWaitState();}}
 
 const goalById=id=>state.plans.find(g=>g.id===id)||null;
 const selectedGoal=()=>goalById(selectedGoalId);
@@ -979,7 +980,7 @@ function renderResults(){
   const summaryHead=document.createElement('header');summaryHead.className='result-goal-heading summary-heading';
   summaryHead.append(Object.assign(document.createElement('h3'),{textContent:'全部培养目标'}));
   const filterLabel=document.createElement('label');filterLabel.className='summary-filter';filterLabel.append(document.createTextNode('仅显示不足'));
-  const filterToggle=document.createElement('button');filterToggle.type='button';filterToggle.className='result-toggle';filterToggle.setAttribute('role','switch');filterToggle.setAttribute('aria-label','仅显示不足');filterToggle.setAttribute('aria-checked',String(summaryOnlyShort));filterToggle.onclick=()=>{summaryOnlyShort=!summaryOnlyShort;renderResults();};filterLabel.append(filterToggle);
+  const filterToggle=document.createElement('button');filterToggle.type='button';filterToggle.className='result-toggle';filterToggle.setAttribute('role','switch');filterToggle.setAttribute('aria-label','仅显示不足');filterToggle.setAttribute('aria-checked',String(summaryOnlyShort));filterToggle.onclick=()=>{summaryOnlyShort=!summaryOnlyShort;void saveLayout();renderResults();};filterLabel.append(filterToggle);
   const collapse=document.createElement('button');collapse.type='button';collapse.className='summary-collapse';collapse.innerHTML=svg('chevron');collapse.title=summaryCollapsed?'展开':'收起';collapse.setAttribute('aria-label',collapse.title);collapse.setAttribute('aria-expanded',String(!summaryCollapsed));summaryHead.onclick=e=>{if(filterLabel.contains(e.target))return;summaryCollapsed=!summaryCollapsed;renderResults();};
   summaryHead.prepend(collapse);summaryHead.append(filterLabel);summary.append(summaryHead);
   if(!summaryCollapsed)materials(summary,total);holder.append(summary);

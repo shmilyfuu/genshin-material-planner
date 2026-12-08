@@ -113,7 +113,7 @@ test('窗口布局有尺寸保存和列宽读写',()=>{
   const source=readFileSync(new URL('../MainWindow.xaml.cs',import.meta.url),'utf8');
   const xaml=readFileSync(new URL('../MainWindow.xaml',import.meta.url),'utf8');
   assert.ok(xaml.includes('Width="1600" Height="900"'));
-  for(const name of ['RestoreWindowLayout','SaveColumns','OnClosing','desktop-layout.json',
+  for(const name of ['RestoreWindowLayout','SaveLayout','OnClosing','desktop-layout.json',
     'ui.layout.load','ui.layout.save'])assert.ok(source.includes(name));
 });
 
