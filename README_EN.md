@@ -4,9 +4,9 @@
 
 A Windows desktop planner for Genshin Impact character and weapon upgrades, shared material inventory, and weekly domain schedules.
 
-**[Download v0.6.4](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4)**
+**[Download v0.6.5](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.5)**
 
-[GitHub download](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) · [CNB release repository](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner) · [Development builds](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
+[GitHub download](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.5) · [CNB formal releases](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner) · [CNB test releases](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner-test) · [Development builds](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
 
 ![Genshin Material Planner desktop interface](docs/images/screenshot.png)
 
@@ -18,13 +18,13 @@ A Windows desktop planner for Genshin Impact character and weapon upgrades, shar
 - Independent instances of identical weapons, with options to link existing weapons or create new instances. All five weapon rarities are supported; one- and two-star weapons cap at Lv.70.
 - Catalog ordering by goal and ownership status, preview status, release date, and rarity; preview objects are marked with an asterisk.
 - Shared inventory calculations for ascension, talents, character EXP books, weapon enhancement ores, and Mora across goals.
-- Combined and individual cultivation calculations. Click the combined goal heading to expand or collapse it; the shortage-only filter retains remaining shortages after crafting and unknown inventory.
+- Combined and individual cultivation calculations. Click the combined goal heading to expand or collapse it; the shortage-only filter retains remaining shortages after crafting and unknown inventory and remembers its setting.
 - Weekly domain schedules for active upgrade goals.
 - Manual inventory fields select their contents when clicked; quick-add quantities with a live preview and confirmation or Enter.
 - Separate local planner accounts, goals, manual inventory, and synchronized inventory.
 - GGScanner GOOD v3 imports for character and weapon progression, plus planner configuration import/export.
 - Local game data is loaded first, with remote checks in the background. Lunaris is a fallback when Nanoka is unavailable; valid cached data remains available offline.
-- Persistent local image caching, multiple image sources, and background prefetching of catalog artwork.
+- Game artwork uses Snap Hutao as the preferred source, with multiple fallback sources, persistent caching by original icon name, and background prefetching of character, weapon, inventory, and goal material artwork. Confirmed missing artwork is retried after 24 hours or an application upgrade.
 - A centered waiting indicator during blocking synchronization, loading, and import tasks.
 
 ### Miyoushe inventory synchronization
@@ -35,13 +35,13 @@ Raw inventory is recovered per crafting family using demand, shortages and direc
 
 ## Installation and updates
 
-Download the Windows x64 ZIP from [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) or, for CNB-mirrored versions, [CNB Releases](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner), extract it to a writable folder, and run `GenshinPlanner.exe`.
+Download the Windows x64 ZIP from [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.5) or [CNB Releases](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner), extract it to a writable folder, and run `GenshinPlanner.exe`.
 
 Requires Windows 10/11 x64 and Microsoft Edge WebView2 Runtime. The .NET runtime is included.
 
 Select Add Goal to open the integrated editor, choose a character or weapon, configure its current and target levels, ascension, talents, and linked weapon as applicable, then save. Select an active goal to view its materials, edit ranges on the cultivation cards, or use the completion and pause controls to manage calculation.
 
-The app checks for formal updates on startup or from Settings. Versions supporting CNB can use it as the fallback update source. GitHub is preferred; CNB is used on timeout or request failure. Failed downloads can be retried from the other source for the same version. Download progress shows the active source and current speed; sustained slow downloads offer a choice to continue or switch sources. Updates are verified using SHA-256.
+The app checks for updates on startup or from Settings. Choose GitHub or CNB as the preferred update source and optionally enable test releases in Settings. GitHub and formal releases are selected by default. The alternate source is used on timeout or request failure. Update preferences are saved locally. Failed downloads can be retried from the other source for the same version. Download progress shows the active source and current speed; sustained slow downloads offer a choice to continue or switch sources. Updates are verified using SHA-256.
 
 Back up the `data/` folder before updating. Replace application files with the new release while retaining this folder.
 
@@ -51,6 +51,7 @@ Planner data and caches are stored locally. Miyoushe credentials are encrypted u
 
 - [Nanoka](https://nanoka.cc/): character, weapon, material, and live/preview data.
 - [Lunaris](https://api.lunaris.moe/): fallback character, weapon, and material data, subject to available version information.
+- [Snap Hutao](https://static-tiny.snapgenshin.cn/): preferred game artwork source.
 - [Enka Network](https://enka.network/) and [Yatta](https://gi.yatta.moe/): fallback game artwork.
 - [GachaTracker](https://www.gachatracker.app/games/genshin/): release dates.
 - [Snap.Metadata](https://github.com/SnapHutaoRemasteringProject/Snap.Metadata): historical banner data.
@@ -68,7 +69,7 @@ node --test desktop/GenshinPlanner/tests/*.test.mjs
 dotnet publish desktop/GenshinPlanner/GenshinPlanner.csproj -c Release -r win-x64 --self-contained true -o desktop/publish
 ```
 
-The primary development branch is `main`. GitHub Actions produces Windows ZIP archives and SHA-256 checksums. Explicit releases publish identical ZIP and SHA-256 assets to GitHub and the public CNB repository. CNB keeps the latest three formal and three test versions per project, with a verified project manifest. Formal releases use three-part versions (e.g. `0.6.0`); test builds append a fourth component to the current formal version (e.g. `0.6.0.1`, `0.6.0.2`) and are distributed through Actions artifacts. The first three components advance only for formal releases tagged `desktop-vX.Y.Z`. Automatic updates select formal releases only. Historical browser extension source is archived at [release/v1.5.1](https://github.com/shmilyfuu/genshin-material-planner/tree/release/v1.5.1).
+The primary development branch is `main`. GitHub Actions produces Windows ZIP archives and SHA-256 checksums. Explicit releases publish identical ZIP and SHA-256 assets to GitHub and the public CNB repository. CNB uses separate fixed release and test categories, retaining the latest three versions of each with a verified project manifest. Formal versions use three components (e.g. `0.6.5`); test versions append a fourth component (e.g. `0.6.5.1`). GitHub formal releases use `desktop-vX.Y.Z` and test prereleases use `desktop-vX.Y.Z.N`. Automatic updates include test releases when the corresponding setting is enabled. Historical browser extension source is archived at [release/v1.5.1](https://github.com/shmilyfuu/genshin-material-planner/tree/release/v1.5.1).
 
 ## Feedback and copyright
 

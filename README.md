@@ -4,9 +4,9 @@
 
 面向原神的 Windows 桌面养成规划工具，支持多角色、多武器培养计划、共享材料库存与每周刷取日历。
 
-**[下载正式版 v0.6.4](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4)**
+**[下载正式版 v0.6.5](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.5)**
 
-[GitHub 下载](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) · [CNB 发行仓库](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner) · [开发版构建](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
+[GitHub 下载](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.5) · [CNB 正式版](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner) · [CNB 测试版](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner-test) · [开发版构建](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
 
 ![原神养成规划桌面版界面](docs/images/screenshot.png)
 
@@ -18,13 +18,13 @@
 - 同名武器支持多个独立实例，角色可关联已有武器或新建武器实例。支持一至五星武器培养，低星武器最高 Lv.70。
 - 按培养与拥有状态、前瞻状态、首次推出日期及星级排列角色和武器；前瞻对象以名称后星号标识。
 - 统一计算多个培养目标的突破材料、天赋材料、角色经验书、武器强化矿石及摩拉，按材料 ID 共享库存。
-- 养成计算区支持全部培养目标与单项目标对照，点击总览标题可展开或收起。「仅显示不足」保留合成后仍不足及库存未知的材料；摩拉按数量使用万、亿单位。
+- 养成计算区支持全部培养目标与单项目标对照，点击总览标题可展开或收起。「仅显示不足」保留合成后仍不足及库存未知的材料，并记住筛选状态；摩拉按数量使用万、亿单位。
 - 每周刷取日历显示当前培养目标所需的秘境材料。
 - 手动背包支持点击数量全选输入、通过加号快捷追加数量，并预览结果；支持确认按钮和 Enter 提交。
 - 多规划账号独立保存培养目标、角色、武器和手动／同步背包。
 - 支持 GGScanner GOOD v3 数据导入，匹配角色与武器当前练度，以及规划配置导入导出。
 - 启动优先使用本地游戏资料，后台检查远程变化。Nanoka 不可用时尝试 Lunaris 备用资料；离线时保留有效缓存。
-- 游戏图片使用本地持久化缓存，缺失图片通过多个来源获取，角色与武器目录图片支持后台预缓存。
+- 游戏图片优先通过 Snap Hutao 获取，支持多源回退、按图标原名持久化缓存、角色与武器目录及背包和培养材料预缓存。各来源均未收录的图片在 24 小时后或程序升级后重新检查。
 - 库存同步、资料加载及导入等任务显示居中等待提示，任务结束后恢复界面操作。
 
 ### 米游社材料同步
@@ -35,7 +35,7 @@
 
 ## 下载与使用
 
-1. 前往 [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) 下载 Windows x64 ZIP；支持 CNB 的新版本也可从 [CNB Releases](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner) 下载相同发行包。
+1. 前往 [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.5) 下载 Windows x64 ZIP；也可从 [CNB Releases](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner) 下载相同发行包。
 2. 将压缩包解压到有写入权限的固定目录。
 3. 运行 `GenshinPlanner.exe`。
 
@@ -45,7 +45,7 @@
 
 ## 更新与本地数据
 
-程序启动时自动检查新正式版本，也可通过「设置 → 检查更新」手动检查。支持 CNB 的版本可在 GitHub 更新失败时使用 CNB 备用线路。优先使用 GitHub，连接超时或请求失败时切换 CNB；下载失败时尝试从另一线路获取相同版本。下载界面显示当前线路及实时速度，持续下载缓慢时可选择继续下载或切换线路。确认后下载、校验并安装更新，保留 `data/` 目录，更新后自动重启。
+程序启动时自动检查更新，也可通过「设置 → 检查更新」手动检查。在设置菜单中可选择 GitHub 或 CNB 作为首选更新源，并选择是否接收测试版。默认优先 GitHub，仅接收正式版。首选源连接超时或请求失败时尝试另一线路；下载失败时尝试从另一线路获取相同版本。更新设置自动保存。下载界面显示当前线路及实时速度，持续下载缓慢时可选择继续下载或切换线路。确认后下载、校验并安装更新，保留 `data/` 目录，更新后自动重启。
 
 升级前备份 `data/`，将新版文件覆盖到原程序目录，并保留原有 `data/`。
 
@@ -70,6 +70,7 @@ data/
 
 - [Nanoka](https://nanoka.cc/)：角色、武器、材料与正式服及前瞻数据。
 - [Lunaris](https://api.lunaris.moe/)：备用角色、武器及材料资料；正式服和前瞻状态以可用版本资料为准。
+- [Snap Hutao](https://static-tiny.snapgenshin.cn/)：首选游戏图片资源。
 - [Enka Network](https://enka.network/) 与 [Yatta](https://gi.yatta.moe/)：备用游戏图片资源。
 - [GachaTracker](https://www.gachatracker.app/games/genshin/)：角色与武器发布时间。
 - [Snap.Metadata](https://github.com/SnapHutaoRemasteringProject/Snap.Metadata)：历史卡池记录，补充发布时间。
@@ -89,7 +90,7 @@ node --test desktop/GenshinPlanner/tests/*.test.mjs
 dotnet publish desktop/GenshinPlanner/GenshinPlanner.csproj -c Release -r win-x64 --self-contained true -o desktop/publish
 ```
 
-主分支为 `main`。Windows 构建通过 GitHub Actions 生成便携 ZIP 及 SHA-256 校验文件，正式版与明确发布的测试版在 GitHub 保留历史发行包，CNB 按项目集中保存最近三个正式版及三个测试版，验证匿名下载后更新独立版本清单。正式版本使用三段式版本号（如 `0.6.0`），测试包在当前正式版本后追加第四位（如 `0.6.0.1`、`0.6.0.2`），通过 Actions Artifacts 分发。确认正式发布时才提升前三位版本号并创建 `desktop-vX.Y.Z` Release；程序自动更新仅识别正式版本。历史浏览器扩展源码归档于 [release/v1.5.1](https://github.com/shmilyfuu/genshin-material-planner/tree/release/v1.5.1)。
+主分支为 `main`。Windows 构建通过 GitHub Actions 生成便携 ZIP 及 SHA-256 校验文件，正式版与明确发布的测试版在 GitHub 保留历史发行包，CNB 使用固定的正式版与测试版 Release 分类，各保留最近三个版本，验证匿名下载后更新独立版本清单。正式版本使用三段式版本号（如 `0.6.5`），测试包追加第四位（如 `0.6.5.1`）。GitHub 正式版使用 `desktop-vX.Y.Z`，测试版使用 `desktop-vX.Y.Z.N` 预发行标签。开启「接收测试版」后，自动更新同时识别正式版及测试版。历史浏览器扩展源码归档于 [release/v1.5.1](https://github.com/shmilyfuu/genshin-material-planner/tree/release/v1.5.1)。
 
 ## 反馈与版权
 
