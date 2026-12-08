@@ -131,6 +131,7 @@ jobs:
     if: github.event_name == 'push' && ((needs.windows-build.outputs.formal == 'true' && github.ref == 'refs/heads/main' && github.event.head_commit.message == format('Release desktop v{0}', needs.windows-build.outputs.version)) || (needs.windows-build.outputs.formal == 'false' && github.ref == 'refs/heads/test/material-workbench' && github.event.head_commit.message == format('Release test desktop v{0}', needs.windows-build.outputs.version)))
     needs: windows-build
     runs-on: ubuntu-latest
+    timeout-minutes: 55
     concurrency:
       group: cnb-genshin-material-planner-publish
       cancel-in-progress: false
@@ -174,12 +175,13 @@ jobs:
             gh release upload "$tag" "$zip" "$zip.sha256" --clobber
             gh release edit "$tag" --notes-file release-notes.md "${flags[@]}"
           else
-            gh release create "$tag" "$zip" "$zip.sha256" --target "$TARGET_SHA" --title "原神养成规划桌面版 v$VERSION" --notes-file release-notes.md --latest
+            gh release create "$tag" "$zip" "$zip.sha256" --target "$TARGET_SHA" --title "原神养成规划桌面版 v$VERSION" --notes-file release-notes.md "${flags[@]}"
           fi
       - name: Publish verified CNB release
         env:
           CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
           CNB_REPO: ${{ vars.CNB_REPO }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.windows-build.outputs.version }}
         run: |
           python3 -m pip install requests

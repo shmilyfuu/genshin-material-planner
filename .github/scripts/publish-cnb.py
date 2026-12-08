@@ -147,7 +147,7 @@ def public_url(tag, name):
     return f"https://cnb.cool/{REPO}/-/releases/download/{quote(tag, safe='')}/{quote(name, safe='')}"
 
 
-def public_download(tag, name, target, limit):
+def public_download_once(tag, name, target, limit):
     try:
         with requests.get(public_url(tag, name), stream=True, timeout=(20, 120)) as r:
             if r.status_code != 200:
@@ -162,6 +162,15 @@ def public_download(tag, name, target, limit):
     except requests.RequestException:
         raise RuntimeError(f"Anonymous download network error: {name}") from None
 
+
+def public_download(tag, name, target, limit):
+    for attempt in range(4):
+        try:
+            return public_download_once(tag, name, target, limit)
+        except RuntimeError:
+            if attempt == 3:
+                raise
+            time.sleep(3 * (attempt + 1))
 
 def verify(tag, path, expected):
     for attempt in range(4):
@@ -264,35 +273,55 @@ def retained(entries):
 
 
 def prune(release, kept):
-    # Only remove complete, recognizable versions in this project's grouped release.
     current = release_detail(release)
     keep = {asset["name"] for record in kept for asset in record["assets"]}
+    thresholds = {}
+    for pre in (False, True):
+        versions = [release_version(r) for r in kept if r["prerelease"] is pre]
+        if len(versions) == 3:
+            thresholds[pre] = min(versions)
+    # A failed cleanup is retried on the next publication; never delete a
+    # newer unindexed version or assets belonging to another project.
     by_version = {}
     for asset in current.get("assets", []):
         match = re.fullmatch(r"GenshinPlanner-WebView2-v(\d+\.\d+\.\d+(?:\.\d+)?)(-test)?-win-x64\.zip(?:\.sha256)?", asset.get("name", ""))
         if match and bool(match[2]) == (match[1].count(".") == 3):
             by_version.setdefault(match[1], []).append(asset)
     for version, assets in by_version.items():
-        if any(a["name"] in keep for a in assets):
+        parts = tuple(map(int, version.split(".")))
+        cutoff = thresholds.get(len(parts) == 4)
+        if cutoff is None or parts >= cutoff or any(a["name"] in keep for a in assets):
             continue
-        if len(assets) != 2 or {a["name"].endswith(".sha256") for a in assets} != {False, True}:
-            continue
-        # Older packages must remain accessible on GitHub before any deletion.
+        # GitHub is the historical archive. Confirm the exact attachments
+        # before deleting any CNB copy, including retry after a partial prune.
+        token = os.environ.get("GH_TOKEN", "")
+        headers = {"Accept": "application/vnd.github+json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
         gh = requests.get("https://api.github.com/repos/shmilyfuu/genshin-material-planner/releases/tags/desktop-v" + version,
-                          timeout=(20, 60), headers={"Accept": "application/json"})
+                          timeout=(20, 60), headers=headers)
         if gh.status_code != 200:
-            log("Skipping unverified archive: " + version)
-            continue
-        archived = {a["name"]: a for a in gh.json().get("assets", [])}
-        if not all(a["name"] in archived and archived[a["name"]].get("size") == a.get("size")
-                   and archived[a["name"]].get("digest") and archived[a["name"]]["digest"] == a.get("digest") for a in assets):
-            log("Skipping archive with unverified digest: " + version)
-            continue
+            raise RuntimeError("GitHub archive unavailable for CNB cleanup: " + version)
+        archive = gh.json()
+        if archive.get("draft") or bool(archive.get("prerelease")) != (len(parts) == 4):
+            raise RuntimeError("GitHub archive channel mismatch: " + version)
+        archived = {a["name"]: a for a in archive.get("assets", [])}
+        for asset in assets:
+            remote = archived.get(asset["name"], {})
+            digest = remote.get("digest", "")
+            if not re.fullmatch(r"sha256:[a-f0-9]{64}", digest or "") or remote.get("size") != asset.get("size"):
+                raise RuntimeError("GitHub archive metadata mismatch: " + asset["name"])
+            # CNB metadata may omit its digest; check the actual public file.
+            if asset.get("digest") != digest:
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / asset["name"]
+                    public_download(TAG, asset["name"], path, remote["size"])
+                    if sha(path) != digest[7:]:
+                        raise RuntimeError("CNB archive digest mismatch: " + asset["name"])
         for asset in assets:
             api("DELETE", f"/{REPO}/-/releases/{quote(str(current['id']), safe='')}/assets/{quote(str(asset['id']), safe='')}",
                 allowed=(200, 204), operation="asset deletion")
             log("Removed old CNB asset: " + asset["name"])
-
 
 def main():
     if not TOKEN:

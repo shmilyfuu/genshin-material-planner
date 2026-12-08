@@ -35,7 +35,7 @@ Raw inventory is recovered per crafting family using demand, shortages and direc
 
 ## Installation and updates
 
-Download the Windows x64 ZIP from [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) or [CNB Releases](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner), extract it to a writable folder, and run `GenshinPlanner.exe`.
+Download the Windows x64 ZIP from [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) or, for CNB-mirrored versions, [CNB Releases](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner), extract it to a writable folder, and run `GenshinPlanner.exe`.
 
 Requires Windows 10/11 x64 and Microsoft Edge WebView2 Runtime. The .NET runtime is included.
 

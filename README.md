@@ -35,7 +35,7 @@
 
 ## 下载与使用
 
-1. 前往 [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) 下载 Windows x64 ZIP；也可从 [CNB Releases](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner) 下载相同发行包。
+1. 前往 [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) 下载 Windows x64 ZIP；支持 CNB 的新版本也可从 [CNB Releases](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner) 下载相同发行包。
 2. 将压缩包解压到有写入权限的固定目录。
 3. 运行 `GenshinPlanner.exe`。
 
