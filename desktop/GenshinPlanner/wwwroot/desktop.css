@@ -66,6 +66,10 @@ button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.
 .settings-group button{display:block;width:100%;padding:8px 10px;border:0;background:transparent;color:var(--text);text-align:left;border-radius:4px;font-size:11px;cursor:pointer}
 .settings-group button:hover:not(:disabled),.settings-group button:focus-visible{background:var(--surface);color:var(--cream)}
 .settings-group button:disabled{opacity:.45;cursor:default}
+.update-setting{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px;min-height:30px;font-size:11px;color:var(--text)}
+.update-setting select{min-width:84px;height:24px;padding:0 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--text);font:inherit}
+.update-setting input{margin:0;width:15px;height:15px;accent-color:var(--cream);cursor:pointer}
+.update-setting :disabled{opacity:.45;cursor:default}
 #updateModal{z-index:70}.update-modal{width:min(460px,95vw)}
 .update-notes{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:var(--surface);padding:12px;border-radius:6px;font-size:11px;line-height:1.6;color:var(--text)}
 

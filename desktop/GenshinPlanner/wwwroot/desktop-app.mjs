@@ -99,6 +99,7 @@ async function bridge(type,params={}){
 let state=normalizeState(cloneDefaultState());
 let mysPanel=null;
 let updateCandidate=null,updateChecking=false,updateInstalling=false,updateSlowGeneration=0;
+let updateSource='GitHub',acceptTests=false;
 let characterList=[],weaponList=[];
 let profiles=new Map();
 let listVersion={live:'',latest:''};
@@ -136,7 +137,7 @@ function displayColumns(){
 }
 function saveLayout(){
   clearTimeout(layoutSaveTimer);
-  const layout={columns:[...columnWidths],summaryOnlyShort};
+  const layout={columns:[...columnWidths],summaryOnlyShort,updateSource,acceptTests};
   const operation=layoutSaveChain.catch(()=>{}).then(()=>bridge('ui.layout.save',{layout}));layoutSaveChain=operation;void operation.catch(e=>setStatus('保存界面设置失败：'+e.message,'error'));return operation;
 }
 function deferSaveLayout(){
@@ -148,10 +149,13 @@ async function initializeColumns(){
   try{
     const saved=await bridge('ui.layout.load');
     summaryOnlyShort=saved?.summaryOnlyShort===true;
+    updateSource=saved?.updateSource==='CNB'?'CNB':'GitHub';
+    acceptTests=saved?.acceptTests===true;
     if(Array.isArray(saved?.columns)&&saved.columns.length===2&&saved.columns.every(v=>Number.isFinite(v)&&v>0)){
       columnWidths=saved.columns.map(Number);
     }
   }catch(e){setStatus('读取界面设置失败：'+e.message,'error');}
+  renderUpdateSettings();
   displayColumns();
   const observer=new ResizeObserver(()=>{displayColumns();deferSaveLayout();});
   observer.observe(root);
@@ -220,15 +224,15 @@ for(const type of ['keydown','keyup','keypress','wheel','contextmenu']){
 }
 let lastStatus={text:'正在读取本地数据…',tone:'busy'};
 function renderStatus(){
-  const active=waitState.locked?{text:waitState.text,tone:'busy'}:[...statusTasks.values()].sort((a,b)=>b.priority-a.priority)[0]||(backgroundChecking?{text:backgroundSource||'正在后台检查游戏资料…',tone:'busy'}:lastStatus);
-  const node=$('dataStatus');node.textContent=active.text;node.title=active.text;node.dataset.tone=active.tone;
+  const active=waitState.locked?{text:waitState.text,tone:'busy'}:[...statusTasks.values()].sort((a,b)=>b.priority-a.priority)[0]||(backgroundChecking?{text:backgroundSource||'正在后台检查游戏资料…',tone:'busy',detail:backgroundDetail}:lastStatus);
+  const node=$('dataStatus');node.textContent=active.text;node.title=active.detail||active.text;node.dataset.tone=active.tone;
   $('statusIndicator').dataset.tone=active.tone;
 }
-function setStatus(text,tone=''){lastStatus={text,tone};renderStatus();}
-function taskStatus(key,text,tone='busy'){
+function setStatus(text,tone='',detail=''){lastStatus={text,tone,detail};renderStatus();}
+function taskStatus(key,text,tone='busy',detail=''){
   const priorities={update:30,sync:20,lists:10};
-  if(tone==='busy'){statusTasks.set(key,{text,tone,priority:priorities[key]||0});waitTasks.update(key,text);}
-  else{statusTasks.delete(key);lastStatus={text,tone};}
+  if(tone==='busy'){statusTasks.set(key,{text,tone,detail,priority:priorities[key]||0});waitTasks.update(key,text);}
+  else{statusTasks.delete(key);lastStatus={text,tone,detail};}
   renderStatus();
 }
 function toast(message){clearTimeout(toastTimeout);const t=$('statusNotice');t.textContent=message;t.title=message;toastTimeout=setTimeout(()=>{t.textContent='';t.title='';},6500);}
@@ -1114,10 +1118,10 @@ async function loadLunarisSnapshot(mode,strict=false,deadline=0){
  }
  return {versions:{live:listVersion.live||'',latest:listVersion.latest&&olderGameVersion(version,listVersion.latest)?listVersion.latest:version},characters,weapons,read,lread,provider:'lunaris',selection,profiles:new Map(selection.plans.map((p,i)=>[p.id,results[i]]))};
 }
-let backgroundSource='';
+let backgroundSource='',backgroundDetail='';
 async function loadOnlineSnapshot(report=()=>{}){
  const attempt=(label,load)=>{
-   report('正在检查 '+label+' 游戏资料…');
+   report(label==='Nanoka'?'正在检查游戏资料…':'正在尝试备用游戏资料…','游戏资料来源：'+label);
    const deadline=Date.now()+SOURCE_TIMEOUT;
    return withinSourceDeadline(load(deadline),deadline,label);
  };
@@ -1172,7 +1176,7 @@ async function applyCatalog(snapshot){
 async function loadLists(force=false){
   const generation=++catalogGeneration;
   return withWait('lists',force?'正在更新游戏资料…':'正在加载游戏资料…',20,async()=>{
-    const report=text=>taskStatus('lists',text);
+    const report=(text,detail)=>taskStatus('lists',text,'busy',detail);
     report('正在读取本地游戏资料…');
     try{
       let snapshot;
@@ -1189,9 +1193,15 @@ async function loadLists(force=false){
       }
       if(generation!==catalogGeneration||closing)return false;
       await applyCatalog(snapshot);
-      taskStatus('lists',(snapshot.provider==='lunaris'?'Lunaris 备用资料 · 正式/前瞻状态待核对 · ':'')+'已载入 '+characterList.length+' 名角色、'+weaponList.length+' 类武器','success');
+      taskStatus('lists','已载入 '+characterList.length+' 名角色、'+weaponList.length+' 类武器'+(snapshot.provider==='lunaris'?' · 前瞻状态待核对':''),'success',snapshot.provider==='lunaris'?'游戏资料来源：Lunaris（正式/前瞻状态待核对）':'游戏资料来源：Nanoka');
       return true;
-    }catch(e){if(characterList.length&&weaponList.length)taskStatus('lists','资料校验失败，继续使用本地资料','');else taskStatus('lists','资料读取失败：'+e.message,'error');toast('资料校验：'+e.message);return false;}
+    }catch(e){
+      const cached=characterList.length&&weaponList.length;
+      const message=cached?'资料校验暂未完成，继续使用本地资料':'游戏资料读取失败，请检查网络后刷新';
+      taskStatus('lists',message,cached?'':'error',e.message);
+      if(force||!cached)toast(message);
+      return false;
+    }
   });
 }
 function canApplyBackground(){
@@ -1207,7 +1217,7 @@ async function checkCatalogInBackground(){
   const generation=catalogGeneration;
   backgroundChecking=true;renderStatus();
   try{
-    let snapshot=await loadOnlineSnapshot(text=>{backgroundSource=text;renderStatus();});
+    let snapshot=await loadOnlineSnapshot((text,detail)=>{backgroundSource=text;backgroundDetail=detail;renderStatus();});
     while(!closing&&generation===catalogGeneration){
       if(!selectionCurrent(snapshot.selection)){
         // A different account or goal may have been selected during the network request.
@@ -1216,13 +1226,13 @@ async function checkCatalogInBackground(){
         snapshot={...snapshot,selection,profiles:new Map(selection.plans.map((p,i)=>[p.id,results[i]]))};
         continue;
       }
-      if(!snapshotChanged(snapshot)){setStatus(snapshot.provider==='lunaris'?'Lunaris 备用资料已校验 · 正式/前瞻状态待核对':'游戏资料已是最新','success');return;}
+      if(!snapshotChanged(snapshot)){setStatus(snapshot.provider==='lunaris'?'游戏资料已校验 · 前瞻状态待核对':'游戏资料已是最新','success',snapshot.provider==='lunaris'?'游戏资料来源：Lunaris':'游戏资料来源：Nanoka');return;}
       if(!canApplyBackground()){await new Promise(resolve=>setTimeout(resolve,250));continue;}
       await withWait('lists','正在应用新游戏资料…',20,()=>applyCatalog(snapshot));
-      setStatus(snapshot.provider==='lunaris'?'已应用 Lunaris 备用资料 · 正式/前瞻状态待核对':'游戏资料已更新','success');return;
+      setStatus(snapshot.provider==='lunaris'?'游戏资料已更新 · 前瞻状态待核对':'游戏资料已更新','success',snapshot.provider==='lunaris'?'游戏资料来源：Lunaris':'游戏资料来源：Nanoka');return;
     }
-  }catch(e){if(generation===catalogGeneration&&!closing)setStatus('资料校验暂未完成，继续使用本地缓存：'+e.message,'');}
-  finally{backgroundChecking=false;backgroundSource='';renderStatus();}
+  }catch(e){if(generation===catalogGeneration&&!closing)setStatus('资料校验暂未完成，继续使用本地缓存','',e.message);}
+  finally{backgroundChecking=false;backgroundSource='';backgroundDetail='';renderStatus();}
 }
 async function reloadAllProfiles(force=false){
   return withWait('profiles','正在加载培养资料…',10,async()=>{
@@ -1266,7 +1276,7 @@ async function importAll(){try{
 }catch(e){toast('导入失败：'+e.message);}}
 async function importScanner(){
   try{
-    if(!characterList.length||!weaponList.length)return toast('请先载入 Nanoka 角色与武器资料');
+    if(!characterList.length||!weaponList.length)return toast('请先载入角色与武器资料');
     const good=await withWait('import','正在读取 GGScanner 文件…',30,async()=>{const raw=await bridge('storage.import');return raw===null?null:validateGOOD(raw);});if(good===null)return;
     if(good.metadata?.uid&&state.inventoryUid&&String(good.metadata.uid)!==String(state.inventoryUid)){
       toast('GOOD 文件 UID 与当前规划账号不同，请先切换账号。');return;
@@ -1290,7 +1300,15 @@ async function importScanner(){
   }catch(e){toast('GOOD 导入失败：'+e.message);}
 }
 function closeSettings(){const menu=$('settingsMenu');menu.hidden=true;$('settingsButton').setAttribute('aria-expanded','false');}
+function renderUpdateSettings(){
+  $('updateSource').value=updateSource;
+  $('acceptTestUpdates').checked=acceptTests;
+  $('updateSource').disabled=updateChecking||updateInstalling;
+  $('acceptTestUpdates').disabled=updateChecking||updateInstalling;
+}
 function installSettingsMenu(){
+  $('updateSource').onchange=()=>{updateSource=$('updateSource').value==='CNB'?'CNB':'GitHub';updateCandidate=null;void saveLayout();};
+  $('acceptTestUpdates').onchange=()=>{acceptTests=$('acceptTestUpdates').checked;updateCandidate=null;void saveLayout();};
   $('settingsButton').onclick=()=>{const menu=$('settingsMenu');menu.hidden=!menu.hidden;$('settingsButton').setAttribute('aria-expanded',String(!menu.hidden));};
   $('settingsMenu').addEventListener('click',e=>{if(e.target.closest('button:not(:disabled)'))closeSettings();});
   document.addEventListener('pointerdown',e=>{if(!e.target.closest('#settingsWrap'))closeSettings();});
@@ -1298,26 +1316,26 @@ function installSettingsMenu(){
 }
 async function checkUpdate(manual=false){
   if(!host||updateChecking||updateInstalling)return;
-  updateChecking=true;$('checkUpdateButton').disabled=true;
+  updateChecking=true;updateCandidate=null;$('checkUpdateButton').disabled=true;renderUpdateSettings();
   const waiting=manual?waitTasks.begin('update','正在检查更新…',30):null;
   try{
-    taskStatus('update','正在检查更新…');
-    const result=await bridge('update.check');
+    taskStatus('update','正在通过 '+updateSource+' 检查更新…');
+    const result=await bridge('update.check',{source:updateSource,acceptTests});
     $('appVersion').textContent='v'+result.current;
     if(!result.available){taskStatus('update','当前已是最新版本 · v'+result.current,'success');return;}
-    updateCandidate=result;taskStatus('update','发现新版本 v'+result.latest,'success');
+    updateCandidate=result;taskStatus('update','发现'+(result.prerelease?'测试版':'新版本')+' v'+result.latest,'success');
     if((!manual&&waitTasks.isLocked())||mysPanel?.isBusy()||document.querySelector('.modal-backdrop:not([hidden])')){
       if(manual)toast('发现新版本 v'+result.latest+'，请关闭当前窗口后检查更新');
       return;
     }
-    closeMaterialAdd();closeSettings();$('updateVersions').textContent='v'+result.current+' → v'+result.latest;
+    closeMaterialAdd();closeSettings();$('updateVersions').textContent='v'+result.current+' → v'+result.latest+(result.prerelease?'（测试版）':'')+(result.source?' · '+result.source:'');
     $('updateNotes').textContent=result.notes||'';
     $('updateNotes').hidden=!result.notes;
-    $('updateProgress').hidden=true;$('updateTitle').textContent='发现新版本';
+    $('updateProgress').hidden=true;$('updateTitle').textContent=result.prerelease?'发现测试版':'发现新版本';
     $('updateStatus').textContent='更新完成后程序将自动重启，本地规划与账号数据将保留。';
     $('updateLater').disabled=false;$('updateInstall').disabled=false;$('updateModal').hidden=false;
   }catch(e){taskStatus('update','检查更新失败：'+e.message,'error');}
-  finally{updateChecking=false;$('checkUpdateButton').disabled=false;waiting?.end();}
+  finally{updateChecking=false;$('checkUpdateButton').disabled=false;renderUpdateSettings();waiting?.end();}
 }
 function hideUpdateSlow(){
   updateSlowGeneration++;
@@ -1369,13 +1387,14 @@ function renderUpdateProgress(progress){
 }
 async function installUpdate(){
   if(updateInstalling||!updateCandidate||mysPanel?.isBusy())return;
-  updateInstalling=true;hideUpdateSlow();$('updateLater').disabled=true;$('updateInstall').disabled=true;
+  updateInstalling=true;renderUpdateSettings();hideUpdateSlow();$('updateLater').disabled=true;$('updateInstall').disabled=true;
   renderUpdateProgress({phase:'prepare'});
   try{
     await flushSave();
+    await saveLayout();
     await bridge('update.install',{version:updateCandidate.latest});
     renderUpdateProgress({phase:'handoff'});
-  }catch(e){hideUpdateSlow();$('updateProgress').hidden=true;$('updateStatus').textContent='更新失败：'+e.message;taskStatus('update','更新失败：'+e.message,'error');$('updateLater').disabled=false;$('updateInstall').disabled=false;updateInstalling=false;}
+  }catch(e){hideUpdateSlow();$('updateProgress').hidden=true;$('updateStatus').textContent='更新失败：'+e.message;taskStatus('update','更新失败：'+e.message,'error');$('updateLater').disabled=false;$('updateInstall').disabled=false;updateInstalling=false;renderUpdateSettings();}
 }
 function installCompactStripScroll(){
   for(const id of ['calendarDays','activeGoals']){

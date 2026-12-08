@@ -19,7 +19,7 @@ internal sealed class UpdateHost
     private const long MaxPackageSize = 512L * 1024 * 1024;
     private const long MaxExtractSize = 1024L * 1024 * 1024;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
-    private static readonly Regex TagPattern = new(@"^desktop-v(\d+\.\d+\.\d+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex TagPattern = new(@"^desktop-v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:\.[1-9]\d*)?)$", RegexOptions.CultureInvariant);
     private static readonly Regex StagePattern = new(@"^\.planner-update-[0-9a-f]{32}$", RegexOptions.CultureInvariant);
     private Release? _candidate;
     private bool _preparing;
@@ -85,28 +85,30 @@ internal sealed class UpdateHost
 
     private static string Api => "https://api.github.com/repos/" + Repository;
 
-    public async Task<object> CheckAsync()
+    public async Task<object> CheckAsync(bool preferCnb = false, bool acceptTests = false)
     {
         _candidate = null;
-        _candidate = await CheckSourcesAsync(Http, CurrentVersion);
+        _candidate = await CheckSourcesAsync(Http, CurrentVersion, preferCnb, acceptTests);
         return new
         {
             current = CurrentVersion.ToString(),
             available = _candidate is not null,
             latest = _candidate?.Version.ToString(),
-            notes = _candidate?.Notes
+            notes = _candidate?.Notes,
+            source = _candidate is null ? null : SourceName(_candidate),
+            prerelease = _candidate?.Version.Revision > 0
         };
     }
 
-    internal static async Task<Release?> CheckSourcesAsync(HttpClient client, Version current)
+    internal static async Task<Release?> CheckSourcesAsync(HttpClient client, Version current, bool preferCnb = false, bool acceptTests = false)
     {
-        try { return await FindReleaseAsync(client, false, current); }
+        try { return await FindReleaseAsync(client, preferCnb, current, acceptTests: acceptTests); }
         catch (Exception primary) when (IsRemoteFailure(primary))
         {
-            try { return await FindReleaseAsync(client, true, current); }
+            try { return await FindReleaseAsync(client, !preferCnb, current, acceptTests: acceptTests); }
             catch (Exception fallback) when (IsRemoteFailure(fallback))
             {
-                throw new InvalidOperationException($"GitHub：{primary.Message}；CNB：{fallback.Message}", fallback);
+                throw new InvalidOperationException($"{(preferCnb ? "CNB" : "GitHub")}：{primary.Message}；{(preferCnb ? "GitHub" : "CNB")}：{fallback.Message}", fallback);
             }
         }
     }
@@ -123,10 +125,7 @@ internal sealed class UpdateHost
             ?? throw new InvalidDataException("更新信息格式无效。");
     }
 
-    private static bool IsFormal(JsonObject release) =>
-        release["draft"]?.GetValue<bool>() == false && release["prerelease"]?.GetValue<bool>() == false;
-
-    private static Version? ReleaseVersion(JsonObject release, bool cnb)
+    private static Version? ReleaseVersion(JsonObject release, bool cnb, bool acceptTests)
     {
         var tag = release["tag_name"]?.GetValue<string>() ?? "";
         if (cnb)
@@ -136,11 +135,14 @@ internal sealed class UpdateHost
             tag = "desktop-v" + tag[prefix.Length..];
         }
         var match = TagPattern.Match(tag);
-        return IsFormal(release) && match.Success && Version.TryParse(match.Groups[1].Value, out var version)
-            ? version : null;
+        if (!match.Success || !Version.TryParse(match.Groups[1].Value, out var version) ||
+            release["draft"]?.GetValue<bool>() != false) return null;
+        bool isTest = version.Revision > 0;
+        if (release["prerelease"]?.GetValue<bool>() != isTest || (isTest && !acceptTests)) return null;
+        return version;
     }
 
-    internal static async Task<Release?> FindReleaseAsync(HttpClient client, bool cnb, Version current, Version? target = null)
+    internal static async Task<Release?> FindReleaseAsync(HttpClient client, bool cnb, Version current, Version? target = null, bool acceptTests = false)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var token = timeout.Token;
@@ -151,10 +153,10 @@ internal sealed class UpdateHost
             if (manifest["schema"]?.GetValue<int>() != 1 || manifest["project"]?.GetValue<string>() != MirrorProject
                 || manifest["releases"] is not JsonArray entries)
                 throw new InvalidDataException("CNB 版本清单格式无效。");
-            var match = entries.OfType<JsonObject>().Where(r => ReleaseVersion(r, true) is Version v
-                && v > current && (target is null || v == target)).OrderByDescending(r => ReleaseVersion(r, true)).FirstOrDefault();
+            var match = entries.OfType<JsonObject>().Where(r => ReleaseVersion(r, true, acceptTests) is Version v
+                && v > current && (target is null || v == target)).OrderByDescending(r => ReleaseVersion(r, true, acceptTests)).FirstOrDefault();
             if (match is null && target is not null) throw new InvalidDataException("备用线路未提供目标版本。");
-            return match is null ? null : ParseRelease(match, current, true);
+            return match is null ? null : ParseRelease(match, current, true, acceptTests);
         }
         var api = Api;
         JsonObject? selected;
@@ -162,7 +164,7 @@ internal sealed class UpdateHost
         {
             selected = await GetJsonAsync(client, $"{api}/releases/tags/desktop-v{target}", token) as JsonObject
                 ?? throw new InvalidDataException("更新信息格式无效。");
-            if (ReleaseVersion(selected, cnb) != target)
+            if (ReleaseVersion(selected, cnb, acceptTests) != target)
                 throw new InvalidDataException("备用线路未提供目标版本。");
         }
         else
@@ -175,20 +177,20 @@ internal sealed class UpdateHost
                 candidates.AddRange(releases.OfType<JsonObject>());
                 if (releases.Count < 100) break;
             }
-            selected = candidates.Where(r => ReleaseVersion(r, cnb) is Version v && v > current)
-                .OrderByDescending(r => ReleaseVersion(r, cnb)).FirstOrDefault();
+            selected = candidates.Where(r => ReleaseVersion(r, cnb, acceptTests) is Version v && v > current)
+                .OrderByDescending(r => ReleaseVersion(r, cnb, acceptTests)).FirstOrDefault();
             if (selected is null) return null;
         }
-        return ParseRelease(selected, current, false);
+        return ParseRelease(selected, current, false, acceptTests);
     }
 
-    private static Release ParseRelease(JsonObject release, Version current, bool cnb)
+    private static Release ParseRelease(JsonObject release, Version current, bool cnb, bool acceptTests)
     {
-        var version = ReleaseVersion(release, cnb);
+        var version = ReleaseVersion(release, cnb, acceptTests);
         if (version is null || version <= current)
             throw new InvalidDataException("更新版本无效。");
         var tag = $"desktop-v{version}";
-        var filename = $"GenshinPlanner-WebView2-v{version}-win-x64.zip";
+        var filename = $"GenshinPlanner-WebView2-v{version}{(version.Revision > 0 ? "-test" : "")}-win-x64.zip";
         var assets = release["assets"] as JsonArray ?? throw new InvalidDataException("更新文件列表缺失。");
         JsonNode FindAsset(string name) =>
             assets.SingleOrDefault(a => a?["name"]?.GetValue<string>() == name)
@@ -284,7 +286,7 @@ internal sealed class UpdateHost
         attempt.Checking = true;
         try
         {
-            var alternate = await FindReleaseAsync(Http, !attempt.Release.CNB, CurrentVersion, attempt.Release.Version)
+            var alternate = await FindReleaseAsync(Http, !attempt.Release.CNB, CurrentVersion, attempt.Release.Version, acceptTests: attempt.Release.Version.Revision > 0)
                 ?? throw new InvalidDataException("备用线路未提供目标版本。");
             alternate = MatchFallback(attempt.Release, alternate);
             if (_downloadAttempt != attempt || attempt.Cancellation.IsCancellationRequested) return false;
@@ -330,7 +332,7 @@ internal sealed class UpdateHost
                 try
                 {
                     var fallback = manual?.Alternate ?? MatchFallback(release,
-                        await FindReleaseAsync(Http, !release.CNB, CurrentVersion, release.Version)
+                        await FindReleaseAsync(Http, !release.CNB, CurrentVersion, release.Version, acceptTests: release.Version.Revision > 0)
                         ?? throw new InvalidDataException("备用线路未提供目标版本。"));
                     await DownloadVerifiedAsync(fallback, package, checksum, progress);
                 }
@@ -345,7 +347,8 @@ internal sealed class UpdateHost
             await Task.Run(() => ExtractPackage(package, payload, progress), timeout.Token);
             var published = FileVersionInfo.GetVersionInfo(Path.Combine(payload, ExeName));
             if (published.FileMajorPart != release.Version.Major || published.FileMinorPart != release.Version.Minor
-                || published.FileBuildPart != release.Version.Build)
+                || published.FileBuildPart != release.Version.Build
+                || published.FilePrivatePart != Math.Max(0, release.Version.Revision))
                 throw new InvalidDataException("更新包程序版本与发布版本不符。");
             File.Delete(package);
             File.Delete(checksum);

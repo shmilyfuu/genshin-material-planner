@@ -31,6 +31,21 @@ internal static class UpdateSourceTests
             new { tag_name = Project + "-v9.1.0", draft = true, prerelease = false, assets = Assets(true) },
             new { tag_name = "game-launcher-v9.0.0", draft = false, prerelease = false, assets = Assets(true) } }
     };
+    private static object TestRelease(bool mirror, string version = "0.6.4.3", bool prerelease = true, bool draft = false)
+    {
+        var tag = "desktop-v" + version;
+        var file = $"GenshinPlanner-WebView2-v{version}-test-win-x64.zip";
+        return new
+        {
+            tag_name = mirror ? Project + "-v" + version : tag, draft, prerelease,
+            assets = new[] { file, file + ".sha256" }.Select(name => new
+            {
+                name, size = name.EndsWith(".sha256") ? 66L : 123L,
+                digest = "sha256:" + Digest,
+                browser_download_url = $"https://github.com/{Repo}/releases/download/{tag}/{name}"
+            }).ToArray()
+        };
+    }
     private static HttpResponseMessage Json(object body) => new(HttpStatusCode.OK)
     { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
     private sealed class Handler(Func<Uri, HttpResponseMessage> send) : HttpMessageHandler
@@ -86,6 +101,38 @@ internal static class UpdateSourceTests
             try{await UpdateHost.FindReleaseAsync(http,true,current,new Version(0,6,5));}
             catch(InvalidDataException){rejected=true;}
             Require(rejected,"Wrong fallback version accepted");
+        }
+        calls.Clear();
+        using (var http = new HttpClient(new Handler(uri =>
+        {
+            calls.Add(uri.Host);
+            if (uri.Host == "cnb.cool") return Json(new { schema = 1, project = Project, releases = new[] { Release(true), TestRelease(true), TestRelease(true,"9.0.0.1",draft:true), TestRelease(true,"8.0.0.1",prerelease:false) } });
+            return Json(new[] { Release(false), TestRelease(false) });
+        })))
+        {
+            var release = await UpdateHost.CheckSourcesAsync(http,current,preferCnb:true);
+            Require(release is {CNB:true} && release.Version == new Version(0,6,4),"Default channel must ignore tests");
+            Require(calls.SequenceEqual(new[]{"cnb.cool"}),"CNB preference ignored");
+            release = await UpdateHost.CheckSourcesAsync(http,current,preferCnb:true,acceptTests:true);
+            Require(release is {CNB:true} && release.Version == new Version(0,6,4,3),"CNB test selection failed");
+            Require(release!.ZipUrl == Mirror + Project + "/GenshinPlanner-WebView2-v0.6.4.3-test-win-x64.zip","Test asset URL incorrect");
+            release = await UpdateHost.CheckSourcesAsync(http,current,acceptTests:true);
+            Require(release is {CNB:false} && release.Version == new Version(0,6,4,3),"GitHub test selection failed");
+            release = await UpdateHost.FindReleaseAsync(http,true,current,new Version(0,6,4,3),acceptTests:true);
+            Require(release is {CNB:true} && release.Version == new Version(0,6,4,3),"Exact test fallback failed");
+            Require(await UpdateHost.CheckSourcesAsync(http,new Version(0,6,4,3),preferCnb:true,acceptTests:true) is null,"Current test offered again");
+        }
+        calls.Clear();
+        using (var http = new HttpClient(new Handler(uri =>
+        {
+            calls.Add(uri.Host);
+            if (uri.Host == "cnb.cool") throw new TaskCanceledException("CNB timeout");
+            return Json(new[] { Release(false), TestRelease(false) });
+        })))
+        {
+            var release = await UpdateHost.CheckSourcesAsync(http,current,preferCnb:true,acceptTests:true);
+            Require(release is {CNB:false} && release.Version == new Version(0,6,4,3),"CNB preferred fallback to GitHub failed");
+            Require(calls.SequenceEqual(new[]{"cnb.cool","api.github.com"}),"Reverse source order incorrect");
         }
         foreach(var invalid in new[]{Manifest(false),Manifest(true,"wrong-project")})
         {

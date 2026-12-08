@@ -26,7 +26,11 @@
           <button id="importButton" type="button">导入规划</button>
           <button id="exportButton" type="button">导出规划</button>
         </div>
-        <div class="settings-group"><span>程序</span><button id="checkUpdateButton" type="button">检查更新</button></div>
+        <div class="settings-group"><span>程序</span>
+          <label class="update-setting"><span>更新源</span><select id="updateSource" aria-label="更新源"><option value="GitHub" selected>GitHub</option><option value="CNB">CNB</option></select></label>
+          <label class="update-setting"><span>接收测试版</span><input id="acceptTestUpdates" type="checkbox"></label>
+          <button id="checkUpdateButton" type="button">检查更新</button>
+        </div>
       </div>
     </div>
   </header>

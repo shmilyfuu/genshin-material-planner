@@ -230,7 +230,9 @@ public partial class MainWindow : Window
                 "app.version" => UpdateHost.CurrentVersion.ToString(),
                 "app.ready" => SignalReady(),
                 "app.closeReady" => CompleteClose(data),
-                "update.check" => await _updates.CheckAsync(),
+                "update.check" => await _updates.CheckAsync(
+                    data?["source"]?.GetValue<string>() == "CNB",
+                    data?["acceptTests"]?.GetValue<bool>() == true),
                 "update.install" => await _updates.PrepareAsync(data?["version"]?.GetValue<string>() ?? "", ReportUpdateProgress),
                 "update.switchSource" => await _updates.SwitchSourceAsync(),
                 "ui.layout.load" => ReadLayout(),
@@ -322,6 +324,11 @@ public partial class MainWindow : Window
         layout["columns"] = new JsonArray(columns.Select(v => JsonValue.Create(v)).ToArray());
         if (data?["layout"]?["summaryOnlyShort"] is JsonValue preference && preference.TryGetValue<bool>(out var onlyShort))
             layout["summaryOnlyShort"] = onlyShort;
+        if (data?["layout"]?["updateSource"] is JsonValue sourceValue && sourceValue.TryGetValue<string>(out var updateSource)
+            && updateSource is "GitHub" or "CNB")
+            layout["updateSource"] = updateSource;
+        if (data?["layout"]?["acceptTests"] is JsonValue testValue && testValue.TryGetValue<bool>(out var acceptTests))
+            layout["acceptTests"] = acceptTests;
         WriteLayout(layout);
         return true;
     }
