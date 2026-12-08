@@ -271,8 +271,8 @@ function renderAccounts(){const select=$('accountSelect');select.replaceChildren
 function assetCandidates(url){
   try{
     const parsed=new URL(url,location.href),name=parsed.pathname.split('/').pop().replace(/\.(webp|png|jpe?g)$/i,'');
-    if(parsed.hostname!=='static.nanoka.cc'||!/^UI_[A-Za-z0-9_-]+$/.test(name))return [url];
-    const local='https://planner-assets.local'+parsed.pathname;
+    if(!['static.nanoka.cc','api.lunaris.moe','static-tiny.snapgenshin.cn','enka.network','gi.yatta.moe'].includes(parsed.hostname)||!/^UI_[A-Za-z0-9_-]+$/.test(name))return [url];
+    const local='https://planner-assets.local/assets/gi/'+name+'.webp';
     return host?[local]:[url,...(name.startsWith('UI_ItemIcon_')?['https://api.lunaris.moe/data/assets/items/'+name+'.webp']:[])];
   }catch{return [url];}
 }
@@ -299,8 +299,8 @@ function scheduleAssetStatus(){
     }
     const loading=[...states.values()].filter(v=>v==='loading').length,missing=[...states.values()].filter(v=>v==='missing').length;
     const active=[...assetSourceStats].filter(([,v])=>v.active).map(([name])=>name);
-    const used=[...assetSourceStats].filter(([name,v])=>name!=='Nanoka'&&v.success).map(([name])=>name);
-    node.textContent=states.size?'图片 '+(states.size-loading-missing)+'/'+states.size+(loading?' · 加载 '+loading:'')+(missing?' · 缺失 '+missing:'')+(active.length?' · '+active.join(' / '):used.length?' · 备用 '+used.join(' / '):''):'';
+    const used=[...assetSourceStats].filter(([,v])=>v.success).map(([name])=>name);
+    node.textContent=states.size?'图片 '+(states.size-loading-missing)+'/'+states.size+(loading?' · 加载 '+loading:'')+(missing?' · 缺失 '+missing:'')+(active.length?' · '+active.join(' / '):used.length?' · '+used.join(' / '):''):'';
     node.dataset.tone=loading?'busy':missing?'error':'';
     node.title=['当前界面图片：'+states.size+'，加载中：'+loading+'，缺失：'+missing,...[...assetSourceStats].map(([name,v])=>name+'：请求 '+v.attempts+'，成功 '+v.success+'，失败 '+v.failed+'，进行中 '+v.active)].join('\n');
   });
@@ -327,7 +327,10 @@ function getAssetImage(url){
 let assetWarmGeneration=0;
 async function warmCatalogImages(){
   const generation=++assetWarmGeneration;
-  const urls=[...new Set([...characterList,...weaponList].map(row=>row.icon).filter(Boolean))];
+  const materialIds=new Set(Object.keys(state.materialInventory||{}));
+  for(const account of state.plannerAccounts||[])for(const id of [...Object.keys(account.data?.materialInventory||{}),...Object.keys(account.data?.syncedMaterialInventory||{})])materialIds.add(id);
+  for(const groups of Object.values(collectInventoryCatalog(entries())))for(const group of groups)for(const row of group.rows)materialIds.add(String(row.id));
+  const urls=[...new Set([...characterList,...weaponList].map(row=>row.icon).concat([...materialIds].map(itemIconUrl)).filter(Boolean))];
   let index=0;
   await Promise.all(Array.from({length:4},async()=>{
     while(generation===assetWarmGeneration&&!closing&&index<urls.length){
@@ -1324,7 +1327,7 @@ function hideUpdateSlow(){
 }
 function showUpdateSlow(source){
   if(!$('updateSlow').hidden)return;
-  const alternate=source==='GitCode'?'GitHub':'GitCode';
+  const alternate=source==='CNB'?'GitHub':'CNB';
   $('updateSlowMessage').textContent='当前下载较慢，是否切换至 '+alternate+'？切换后将重新下载更新包。';
   $('updateSwitchSource').textContent='切换 '+alternate;
   $('updateSlow').hidden=false;
@@ -1348,7 +1351,7 @@ async function switchUpdateSource(){
 function renderUpdateProgress(progress){
   if(!updateInstalling||!progress)return;
   const {phase,completed=0,total=0,bytesPerSecond=0,source='',slow=false,canSwitch=false}=progress;
-  const labels={prepare:'正在准备更新',connect:'正在连接 '+source,'fallback-gitcode':'GitHub 下载失败，正在切换 GitCode','fallback-github':'GitCode 下载失败，正在切换 GitHub','switch-gitcode':'正在切换 GitCode','switch-github':'正在切换 GitHub',download:'正在通过 '+source+' 下载更新包',verify:'正在校验更新包',extract:'正在解压更新文件',handoff:'正在启动安装进程'};
+  const labels={prepare:'正在准备更新',connect:'正在连接 '+source,'fallback-cnb':'GitHub 下载失败，正在切换 CNB','fallback-github':'CNB 下载失败，正在切换 GitHub','switch-cnb':'正在切换 CNB','switch-github':'正在切换 GitHub',download:'正在通过 '+source+' 下载更新包',verify:'正在校验更新包',extract:'正在解压更新文件',handoff:'正在启动安装进程'};
   if(phase!=='download'||!canSwitch){if(!$('updateSlow').hidden)hideUpdateSlow();}
   else if(slow)showUpdateSlow(source);
   const label=labels[phase]||'正在更新';

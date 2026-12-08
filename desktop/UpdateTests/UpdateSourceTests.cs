@@ -8,7 +8,7 @@ internal static class UpdateSourceTests
 {
     private const string Repo = "shmilyfuu/genshin-material-planner";
     private const string Project = "genshin-material-planner";
-    private const string Mirror = "https://gitcode.com/Ethanshmily/software-releases/releases/download/";
+    private const string Mirror = "https://cnb.cool/ethanshmily/github-mirror/-/releases/download/";
     private const string Tag = "desktop-v0.6.4";
     private const string FileName = "GenshinPlanner-WebView2-v0.6.4-win-x64.zip";
     private static readonly string Digest = new string('a',64);
@@ -27,7 +27,7 @@ internal static class UpdateSourceTests
     private static object Manifest(bool validDigest = true, string project = Project) => new
     {
         schema = 1, project, releases = new object[] { Release(true,validDigest),
-            new { tag_name = Project + "-v9.0.0", draft = false, prerelease = true, assets = Assets(true) },
+            new { tag_name = Project + "-v9.0.0.1", draft = false, prerelease = true, assets = Assets(true) },
             new { tag_name = Project + "-v9.1.0", draft = true, prerelease = false, assets = Assets(true) },
             new { tag_name = "game-launcher-v9.0.0", draft = false, prerelease = false, assets = Assets(true) } }
     };
@@ -58,7 +58,7 @@ internal static class UpdateSourceTests
         using (var http = new HttpClient(new Handler(uri => {calls.Add(uri.Host);return Json(new[] { Release(false) });})))
         {
             var release = await UpdateHost.CheckSourcesAsync(http,current);
-            Require(release is { GitCode: false } && release.Version == new Version(0,6,4),"GitHub must be preferred");
+            Require(release is { CNB: false } && release.Version == new Version(0,6,4),"GitHub must be preferred");
             Require(calls.SequenceEqual(new[]{"api.github.com"}),"Mirror queried after GitHub success");
             calls.Clear();
             release=await UpdateHost.CheckSourcesAsync(http,new Version(0,6,4));
@@ -73,14 +73,14 @@ internal static class UpdateSourceTests
         })))
         {
             var release=await UpdateHost.CheckSourcesAsync(http,current);
-            Require(release is { GitCode:true } && release.Version==new Version(0,6,4),"Timeout fallback failed");
-            Require(release!.ZipUrl==Mirror+Project+"-v0.6.4/"+FileName && release.Digest==Digest && release.HashDigest==Digest,"Mirror asset validation failed");
-            Require(calls.SequenceEqual(new[]{"api.github.com","gitcode.com"}),"Unexpected source order");
+            Require(release is { CNB:true } && release.Version==new Version(0,6,4),"Timeout fallback failed");
+            Require(release!.ZipUrl==Mirror+Project+"/"+FileName && release.Digest==Digest && release.HashDigest==Digest,"Mirror asset validation failed");
+            Require(calls.SequenceEqual(new[]{"api.github.com","cnb.cool"}),"Unexpected source order");
         }
         using(var http=new HttpClient(new Handler(_=>Json(Manifest()))))
         {
             var release=await UpdateHost.FindReleaseAsync(http,true,current,new Version(0,6,4));
-            Require(release is {GitCode:true},"Exact fallback failed");
+            Require(release is {CNB:true},"Exact fallback failed");
             Require(await UpdateHost.FindReleaseAsync(http,true,new Version(0,6,4)) is null,"Drafts and prereleases must be ignored");
             bool rejected=false;
             try{await UpdateHost.FindReleaseAsync(http,true,current,new Version(0,6,5));}
@@ -99,7 +99,7 @@ internal static class UpdateSourceTests
         {
             bool failed=false;
             try{await UpdateHost.CheckSourcesAsync(http,current);}
-            catch(InvalidOperationException e){failed=e.Message.Contains("GitHub")&&e.Message.Contains("GitCode");}
+            catch(InvalidOperationException e){failed=e.Message.Contains("GitHub")&&e.Message.Contains("CNB");}
             Require(failed,"Both source failures must be reported");
         }
     }

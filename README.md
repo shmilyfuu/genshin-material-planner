@@ -6,7 +6,7 @@
 
 **[下载正式版 v0.6.4](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4)**
 
-[GitHub 下载](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) · [GitCode 发行仓库](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.4) · [开发版构建](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
+[GitHub 下载](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) · [CNB 发行仓库](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner) · [开发版构建](https://github.com/shmilyfuu/genshin-material-planner/actions/workflows/build-webview2.yml)
 
 ![原神养成规划桌面版界面](docs/images/screenshot.png)
 
@@ -35,7 +35,7 @@
 
 ## 下载与使用
 
-1. 前往 [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) 下载 Windows x64 ZIP；也可从 [GitCode Releases](https://gitcode.com/Ethanshmily/software-releases/releases/tag/genshin-material-planner-v0.6.4) 下载相同发行包。
+1. 前往 [GitHub Releases](https://github.com/shmilyfuu/genshin-material-planner/releases/tag/desktop-v0.6.4) 下载 Windows x64 ZIP；也可从 [CNB Releases](https://cnb.cool/ethanshmily/github-mirror/-/releases/tag/genshin-material-planner) 下载相同发行包。
 2. 将压缩包解压到有写入权限的固定目录。
 3. 运行 `GenshinPlanner.exe`。
 
@@ -45,7 +45,7 @@
 
 ## 更新与本地数据
 
-程序启动时自动检查新正式版本，也可通过「设置 → 检查更新」手动检查。v0.6.2 及更早版本通过 GitHub 升级至 v0.6.3 后即可使用 GitCode 备用线路。优先使用 GitHub，连接超时或请求失败时切换 GitCode；下载失败时尝试从另一线路获取相同版本。下载界面显示当前线路及实时速度，持续下载缓慢时可选择继续下载或切换线路。确认后下载、校验并安装更新，保留 `data/` 目录，更新后自动重启。
+程序启动时自动检查新正式版本，也可通过「设置 → 检查更新」手动检查。支持 CNB 的版本可在 GitHub 更新失败时使用 CNB 备用线路。优先使用 GitHub，连接超时或请求失败时切换 CNB；下载失败时尝试从另一线路获取相同版本。下载界面显示当前线路及实时速度，持续下载缓慢时可选择继续下载或切换线路。确认后下载、校验并安装更新，保留 `data/` 目录，更新后自动重启。
 
 升级前备份 `data/`，将新版文件覆盖到原程序目录，并保留原有 `data/`。
 
@@ -89,7 +89,7 @@ node --test desktop/GenshinPlanner/tests/*.test.mjs
 dotnet publish desktop/GenshinPlanner/GenshinPlanner.csproj -c Release -r win-x64 --self-contained true -o desktop/publish
 ```
 
-主分支为 `main`。Windows 构建通过 GitHub Actions 生成便携 ZIP 及 SHA-256 校验文件，正式发布时将相同构建产物及 SHA-256 校验文件发布到 GitCode 公共软件发行仓库，验证匿名下载后更新独立版本清单。正式版本使用三段式版本号（如 `0.6.0`），测试包在当前正式版本后追加第四位（如 `0.6.0.1`、`0.6.0.2`），通过 Actions Artifacts 分发。确认正式发布时才提升前三位版本号并创建 `desktop-vX.Y.Z` Release；程序自动更新仅识别正式版本。历史浏览器扩展源码归档于 [release/v1.5.1](https://github.com/shmilyfuu/genshin-material-planner/tree/release/v1.5.1)。
+主分支为 `main`。Windows 构建通过 GitHub Actions 生成便携 ZIP 及 SHA-256 校验文件，正式版与明确发布的测试版在 GitHub 保留历史发行包，CNB 按项目集中保存最近三个正式版及三个测试版，验证匿名下载后更新独立版本清单。正式版本使用三段式版本号（如 `0.6.0`），测试包在当前正式版本后追加第四位（如 `0.6.0.1`、`0.6.0.2`），通过 Actions Artifacts 分发。确认正式发布时才提升前三位版本号并创建 `desktop-vX.Y.Z` Release；程序自动更新仅识别正式版本。历史浏览器扩展源码归档于 [release/v1.5.1](https://github.com/shmilyfuu/genshin-material-planner/tree/release/v1.5.1)。
 
 ## 反馈与版权
 

@@ -8,8 +8,8 @@ on:
     paths:
       - 'desktop/**'
       - '.github/workflows/build-webview2.yml'
-      - '.github/scripts/publish-gitcode.py'
-      - '.github/scripts/gitcode_manifest.py'
+      - '.github/scripts/publish-cnb.py'
+      - '.github/scripts/test-publish-cnb.py'
   workflow_dispatch:
 
 permissions:
@@ -128,11 +128,11 @@ jobs:
           retention-days: 14
 
   publish-release:
-    if: needs.windows-build.outputs.formal == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == format('Release desktop v{0}', needs.windows-build.outputs.version)
+    if: github.event_name == 'push' && ((needs.windows-build.outputs.formal == 'true' && github.ref == 'refs/heads/main' && github.event.head_commit.message == format('Release desktop v{0}', needs.windows-build.outputs.version)) || (needs.windows-build.outputs.formal == 'false' && github.ref == 'refs/heads/test/material-workbench' && github.event.head_commit.message == format('Release test desktop v{0}', needs.windows-build.outputs.version)))
     needs: windows-build
     runs-on: ubuntu-latest
     concurrency:
-      group: gitcode-genshin-material-planner-publish
+      group: cnb-genshin-material-planner-publish
       cancel-in-progress: false
     permissions:
       contents: write
@@ -144,13 +144,6 @@ jobs:
         with:
           name: ${{ needs.windows-build.outputs.package }}
           path: dist
-      - name: Publish verified GitCode release
-        env:
-          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
-          VERSION: ${{ needs.windows-build.outputs.version }}
-        run: |
-          python3 -m pip install requests
-          python3 .github/scripts/publish-gitcode.py
       - name: Publish desktop release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -168,13 +161,27 @@ jobs:
           actual=$(sha256sum "$zip" | cut -d ' ' -f 1)
           test "$expected" = "$actual"
           awk -v heading="## Desktop $VERSION" '$0 == heading { found=1; next } found && /^## / { exit } found { print }' ../CHANGELOG.md > release-notes.md
-          test -s release-notes.md
           tag="desktop-v$VERSION"
+          flags=(--latest)
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            flags=(--prerelease --latest=false)
+            printf 'Windows x64 测试版 v%s\n' "$VERSION" > release-notes.md
+          fi
+          test -s release-notes.md
           if gh release view "$tag" >/dev/null 2>&1; then
             git fetch origin "refs/tags/$tag:refs/tags/$tag"
             test "$(git rev-list -n 1 "$tag")" = "$TARGET_SHA"
             gh release upload "$tag" "$zip" "$zip.sha256" --clobber
-            gh release edit "$tag" --notes-file release-notes.md --latest
+            gh release edit "$tag" --notes-file release-notes.md "${flags[@]}"
           else
             gh release create "$tag" "$zip" "$zip.sha256" --target "$TARGET_SHA" --title "原神养成规划桌面版 v$VERSION" --notes-file release-notes.md --latest
           fi
+      - name: Publish verified CNB release
+        env:
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          CNB_REPO: ${{ vars.CNB_REPO }}
+          VERSION: ${{ needs.windows-build.outputs.version }}
+        run: |
+          python3 -m pip install requests
+          python3 .github/scripts/test-publish-cnb.py
+          python3 .github/scripts/publish-cnb.py

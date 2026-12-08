@@ -81,11 +81,18 @@ public partial class MainWindow : Window
     private static IEnumerable<Uri> IconCandidates(string path)
     {
         var name = Path.GetFileNameWithoutExtension(path);
-        yield return new Uri("https://static.nanoka.cc" + path);
-        if (name.StartsWith("UI_ItemIcon_", StringComparison.Ordinal))
+        var material = name.StartsWith("UI_ItemIcon_", StringComparison.Ordinal);
+        string? folder = name.StartsWith("UI_AvatarIcon_", StringComparison.Ordinal) ? "AvatarIcon" :
+            name.StartsWith("UI_EquipIcon_", StringComparison.Ordinal) ? "EquipIcon" : material ? "ItemIcon" : null;
+        if (folder is not null)
+            yield return new Uri($"https://static-tiny.snapgenshin.cn/{folder}/{name}.png");
+        if (material)
             yield return new Uri("https://api.lunaris.moe/data/assets/items/" + name + ".webp");
-        yield return new Uri("https://enka.network/ui/" + name + ".png");
-        yield return new Uri("https://gi.yatta.moe/assets/UI/" + name + ".png");
+        yield return new Uri("https://static.nanoka.cc/assets/gi/" + name + ".webp");
+        var amber = new Uri("https://gi.yatta.moe/assets/UI/" + name + ".png");
+        var enka = new Uri("https://enka.network/ui/" + name + ".png");
+        yield return material ? amber : enka;
+        yield return material ? enka : amber;
         yield return new Uri("https://static.nanoka.cc/gi/UI/" + name + ".webp");
         yield return new Uri("https://static.nanoka.cc/assets/gi/" + name + ".png");
     }
@@ -96,6 +103,7 @@ public partial class MainWindow : Window
     }
     private static string AssetSourceName(Uri candidate) => candidate.Host switch
     {
+        "static-tiny.snapgenshin.cn" => "Snap Hutao",
         "static.nanoka.cc" => "Nanoka",
         "api.lunaris.moe" => "Lunaris",
         "enka.network" => "Enka",
@@ -104,9 +112,13 @@ public partial class MainWindow : Window
     };
     private async Task<byte[]> ReadIconAsync(string path, bool cacheOnly)
     {
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path))).ToLowerInvariant();
+        var name = Path.GetFileNameWithoutExtension(path);
+        var key = name;
         var dir = Path.Combine(CacheDir, "images");
-        var file = Path.Combine(dir, key + ".img");
+        var file = Path.Combine(dir, name + ".img");
+        var missingFile = Path.Combine(dir, name + ".missing");
+        var legacyKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("/assets/gi/" + name + ".webp"))).ToLowerInvariant();
+        var legacyFile = Path.Combine(dir, legacyKey + ".img");
         var gate = _imageLocks.GetOrAdd(key, _ => new SemaphoreSlim(1));
         await gate.WaitAsync();
         try
@@ -117,13 +129,26 @@ public partial class MainWindow : Window
                 if (ImageMime(cached) is not null) return cached;
                 File.Delete(file);
             }
+            if (File.Exists(legacyFile))
+            {
+                var cached = await File.ReadAllBytesAsync(legacyFile);
+                if (ImageMime(cached) is not null)
+                {
+                    File.Move(legacyFile, file, true);
+                    return cached;
+                }
+            }
             if (cacheOnly) throw new FileNotFoundException("图标尚未缓存");
+            if (File.Exists(missingFile) && File.GetLastWriteTimeUtc(missingFile) > DateTime.UtcNow.AddHours(-24)
+                && await File.ReadAllTextAsync(missingFile) == UpdateHost.CurrentVersion.ToString())
+                throw new FileNotFoundException("图标暂未收录");
             await _imageDownloads.WaitAsync();
             try
             {
+                var allMissing = true;
                 foreach (var candidate in IconCandidates(path).Distinct())
                 {
-                    if (_imageHostCooldown.TryGetValue(candidate.Host, out var until) && until > DateTimeOffset.UtcNow) continue;
+                    if (_imageHostCooldown.TryGetValue(candidate.Host, out var until) && until > DateTimeOffset.UtcNow) { allMissing = false; continue; }
                     var source = AssetSourceName(candidate);
                     var succeeded = false;
                     ReportAssetSource(source, "start");
@@ -135,22 +160,30 @@ public partial class MainWindow : Window
                         using var response = await IconHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
                         if (!response.IsSuccessStatusCode)
                         {
+                            if (response.StatusCode != System.Net.HttpStatusCode.NotFound) allMissing = false;
                             if ((int)response.StatusCode >= 500 || (int)response.StatusCode == 429)
                                 _imageHostCooldown[candidate.Host] = DateTimeOffset.UtcNow.AddSeconds(30);
                             continue;
                         }
                         var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token);
-                        if (bytes.Length > 8 * 1024 * 1024 || ImageMime(bytes) is null) continue;
+                        if (bytes.Length > 8 * 1024 * 1024 || ImageMime(bytes) is null) { allMissing = false; continue; }
                         Directory.CreateDirectory(dir);
                         var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
                         try { await File.WriteAllBytesAsync(temp, bytes); File.Move(temp, file, true); }
                         finally { if (File.Exists(temp)) File.Delete(temp); }
+                        if (File.Exists(missingFile)) File.Delete(missingFile);
                         succeeded = true;
                         return bytes;
                     }
-                    catch (HttpRequestException) { _imageHostCooldown[candidate.Host] = DateTimeOffset.UtcNow.AddSeconds(30); }
-                    catch (OperationCanceledException) { _imageHostCooldown[candidate.Host] = DateTimeOffset.UtcNow.AddSeconds(30); }
+                    catch (HttpRequestException) { allMissing = false; _imageHostCooldown[candidate.Host] = DateTimeOffset.UtcNow.AddSeconds(30); }
+                    catch (OperationCanceledException) { allMissing = false; _imageHostCooldown[candidate.Host] = DateTimeOffset.UtcNow.AddSeconds(30); }
                     finally { ReportAssetSource(source, succeeded ? "success" : "failed"); }
+                }
+                if (allMissing)
+                {
+                    Directory.CreateDirectory(dir);
+                    await File.WriteAllTextAsync(missingFile, UpdateHost.CurrentVersion.ToString());
+                    throw new FileNotFoundException("图标暂未收录");
                 }
                 throw new IOException("图标暂时无法加载");
             }

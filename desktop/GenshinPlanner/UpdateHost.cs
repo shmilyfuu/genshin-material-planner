@@ -13,7 +13,7 @@ internal sealed class UpdateHost
 {
     private const string Repository = "shmilyfuu/genshin-material-planner";
     private const string MirrorProject = "genshin-material-planner";
-    private const string MirrorBase = "https://gitcode.com/Ethanshmily/software-releases/releases/download/";
+    private const string MirrorBase = "https://cnb.cool/ethanshmily/github-mirror/-/releases/download/";
     private const string ExeName = "GenshinPlanner.exe";
     private const string StagePrefix = ".planner-update-";
     private const long MaxPackageSize = 512L * 1024 * 1024;
@@ -59,7 +59,7 @@ internal sealed class UpdateHost
         }
     }
 
-    internal sealed record Release(Version Version, string ZipUrl, string HashUrl, long Size, string Notes, bool GitCode,
+    internal sealed record Release(Version Version, string ZipUrl, string HashUrl, long Size, string Notes, bool CNB,
         string? Digest = null, string? HashDigest = null);
     internal sealed record Progress(string phase, long completed = 0, long total = 0, double bytesPerSecond = 0,
         string source = "", bool slow = false, bool canSwitch = false);
@@ -106,7 +106,7 @@ internal sealed class UpdateHost
             try { return await FindReleaseAsync(client, true, current); }
             catch (Exception fallback) when (IsRemoteFailure(fallback))
             {
-                throw new InvalidOperationException($"GitHub：{primary.Message}；GitCode：{fallback.Message}", fallback);
+                throw new InvalidOperationException($"GitHub：{primary.Message}；CNB：{fallback.Message}", fallback);
             }
         }
     }
@@ -126,10 +126,10 @@ internal sealed class UpdateHost
     private static bool IsFormal(JsonObject release) =>
         release["draft"]?.GetValue<bool>() == false && release["prerelease"]?.GetValue<bool>() == false;
 
-    private static Version? ReleaseVersion(JsonObject release, bool gitcode)
+    private static Version? ReleaseVersion(JsonObject release, bool cnb)
     {
         var tag = release["tag_name"]?.GetValue<string>() ?? "";
-        if (gitcode)
+        if (cnb)
         {
             var prefix = MirrorProject + "-v";
             if (!tag.StartsWith(prefix, StringComparison.Ordinal)) return null;
@@ -140,17 +140,17 @@ internal sealed class UpdateHost
             ? version : null;
     }
 
-    internal static async Task<Release?> FindReleaseAsync(HttpClient client, bool gitcode, Version current, Version? target = null)
+    internal static async Task<Release?> FindReleaseAsync(HttpClient client, bool cnb, Version current, Version? target = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var token = timeout.Token;
-        if (gitcode)
+        if (cnb)
         {
             var manifest = await GetJsonAsync(client, MirrorBase + "manifests/" + MirrorProject + ".json", token) as JsonObject
-                ?? throw new InvalidDataException("GitCode 版本清单格式无效。");
+                ?? throw new InvalidDataException("CNB 版本清单格式无效。");
             if (manifest["schema"]?.GetValue<int>() != 1 || manifest["project"]?.GetValue<string>() != MirrorProject
                 || manifest["releases"] is not JsonArray entries)
-                throw new InvalidDataException("GitCode 版本清单格式无效。");
+                throw new InvalidDataException("CNB 版本清单格式无效。");
             var match = entries.OfType<JsonObject>().Where(r => ReleaseVersion(r, true) is Version v
                 && v > current && (target is null || v == target)).OrderByDescending(r => ReleaseVersion(r, true)).FirstOrDefault();
             if (match is null && target is not null) throw new InvalidDataException("备用线路未提供目标版本。");
@@ -162,7 +162,7 @@ internal sealed class UpdateHost
         {
             selected = await GetJsonAsync(client, $"{api}/releases/tags/desktop-v{target}", token) as JsonObject
                 ?? throw new InvalidDataException("更新信息格式无效。");
-            if (ReleaseVersion(selected, gitcode) != target)
+            if (ReleaseVersion(selected, cnb) != target)
                 throw new InvalidDataException("备用线路未提供目标版本。");
         }
         else
@@ -175,16 +175,16 @@ internal sealed class UpdateHost
                 candidates.AddRange(releases.OfType<JsonObject>());
                 if (releases.Count < 100) break;
             }
-            selected = candidates.Where(r => ReleaseVersion(r, gitcode) is Version v && v > current)
-                .OrderByDescending(r => ReleaseVersion(r, gitcode)).FirstOrDefault();
+            selected = candidates.Where(r => ReleaseVersion(r, cnb) is Version v && v > current)
+                .OrderByDescending(r => ReleaseVersion(r, cnb)).FirstOrDefault();
             if (selected is null) return null;
         }
         return ParseRelease(selected, current, false);
     }
 
-    private static Release ParseRelease(JsonObject release, Version current, bool gitcode)
+    private static Release ParseRelease(JsonObject release, Version current, bool cnb)
     {
-        var version = ReleaseVersion(release, gitcode);
+        var version = ReleaseVersion(release, cnb);
         if (version is null || version <= current)
             throw new InvalidDataException("更新版本无效。");
         var tag = $"desktop-v{version}";
@@ -195,7 +195,7 @@ internal sealed class UpdateHost
             ?? throw new InvalidDataException("更新文件缺失：" + name);
         string AssetUrl(JsonNode asset, string name)
         {
-            if (gitcode) return $"{MirrorBase}{MirrorProject}-v{version}/{name}";
+            if (cnb) return $"{MirrorBase}{MirrorProject}/{name}";
             var raw = asset["browser_download_url"]?.GetValue<string>() ?? "";
             var expected = $"https://github.com/{Repository}/releases/download/{tag}/{name}";
             if (raw == expected) return raw;
@@ -205,7 +205,7 @@ internal sealed class UpdateHost
         {
             var raw = asset["digest"]?.GetValue<string>() ?? "";
             if (Regex.IsMatch(raw, @"^sha256:[0-9a-fA-F]{64}$")) return raw[7..];
-            if (gitcode) throw new InvalidDataException("GitCode 版本清单缺少有效 SHA-256。");
+            if (cnb) throw new InvalidDataException("CNB 版本清单缺少有效 SHA-256。");
             return null;
         }
         var zip = FindAsset(filename);
@@ -213,11 +213,11 @@ internal sealed class UpdateHost
         long size = zip["size"]?.GetValue<long>() ?? 0;
         if (size <= 0 || size > MaxPackageSize)
             throw new InvalidDataException("更新包大小超出范围。");
-        if (gitcode && (checksum["size"]?.GetValue<long>() is not long hashSize || hashSize <= 0 || hashSize > 1024))
-            throw new InvalidDataException("GitCode 校验文件大小无效。");
+        if (cnb && (checksum["size"]?.GetValue<long>() is not long hashSize || hashSize <= 0 || hashSize > 1024))
+            throw new InvalidDataException("CNB 校验文件大小无效。");
         var notes = release["body"]?.GetValue<string>() ?? "";
         return new Release(version, AssetUrl(zip, filename), AssetUrl(checksum, filename + ".sha256"),
-            size, notes[..Math.Min(notes.Length, 12000)], gitcode, AssetDigest(zip), AssetDigest(checksum));
+            size, notes[..Math.Min(notes.Length, 12000)], cnb, AssetDigest(zip), AssetDigest(checksum));
     }
 
     private static async Task DownloadAsync(string url, string path, long limit, CancellationToken token, Action<Progress>? progress = null,
@@ -263,11 +263,11 @@ internal sealed class UpdateHost
         progress?.Invoke(new Progress("download", total, total, source: sourceName));
     }
 
-    private static string SourceName(Release release) => release.GitCode ? "GitCode" : "GitHub";
+    private static string SourceName(Release release) => release.CNB ? "CNB" : "GitHub";
 
     private static Release MatchFallback(Release original, Release alternate)
     {
-        if (original.Version != alternate.Version || original.GitCode == alternate.GitCode)
+        if (original.Version != alternate.Version || original.CNB == alternate.CNB)
             throw new InvalidDataException("备用线路未提供相同版本。");
         if (original.Digest is not null && alternate.Digest is not null
             && !original.Digest.Equals(alternate.Digest, StringComparison.OrdinalIgnoreCase))
@@ -284,7 +284,7 @@ internal sealed class UpdateHost
         attempt.Checking = true;
         try
         {
-            var alternate = await FindReleaseAsync(Http, !attempt.Release.GitCode, CurrentVersion, attempt.Release.Version)
+            var alternate = await FindReleaseAsync(Http, !attempt.Release.CNB, CurrentVersion, attempt.Release.Version)
                 ?? throw new InvalidDataException("备用线路未提供目标版本。");
             alternate = MatchFallback(attempt.Release, alternate);
             if (_downloadAttempt != attempt || attempt.Cancellation.IsCancellationRequested) return false;
@@ -325,19 +325,19 @@ internal sealed class UpdateHost
                 File.Delete(checksum);
                 var manual = primary as SourceSwitchException;
                 progress?.Invoke(new Progress(manual is null
-                    ? (release.GitCode ? "fallback-github" : "fallback-gitcode")
-                    : (release.GitCode ? "switch-github" : "switch-gitcode")));
+                    ? (release.CNB ? "fallback-github" : "fallback-cnb")
+                    : (release.CNB ? "switch-github" : "switch-cnb")));
                 try
                 {
                     var fallback = manual?.Alternate ?? MatchFallback(release,
-                        await FindReleaseAsync(Http, !release.GitCode, CurrentVersion, release.Version)
+                        await FindReleaseAsync(Http, !release.CNB, CurrentVersion, release.Version)
                         ?? throw new InvalidDataException("备用线路未提供目标版本。"));
                     await DownloadVerifiedAsync(fallback, package, checksum, progress);
                 }
                 catch (Exception secondary) when (IsRemoteFailure(secondary))
                 {
                     throw new InvalidOperationException(
-                        $"{(release.GitCode ? "GitCode" : "GitHub")}：{primary.Message}；{(release.GitCode ? "GitHub" : "GitCode")}：{secondary.Message}", secondary);
+                        $"{(release.CNB ? "CNB" : "GitHub")}：{primary.Message}；{(release.CNB ? "GitHub" : "CNB")}：{secondary.Message}", secondary);
                 }
             }
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));

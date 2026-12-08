@@ -22,9 +22,10 @@ export function iconUrl(icon) {
   return name ? `${GI_ASSET_BASE}/${name}.webp` : '';
 }
 
+const materialIcons = new Map();
 export function itemIconUrl(id) {
   const value = String(id ?? '').trim();
-  return value ? `${GI_ASSET_BASE}/UI_ItemIcon_${value}.webp` : '';
+  return value ? materialIcons.get(value) || `${GI_ASSET_BASE}/UI_ItemIcon_${value}.webp` : '';
 }
 
 export async function requestHakushin(path, options = {}) {
@@ -122,6 +123,8 @@ function aggregateMaterialInfos(infos) {
     for (const mat of mats) {
       const id = String(mat?.id ?? '');
       if (!id) continue;
+      const name = assetName(mat?.icon || mat?.iconName);
+      if (/^UI_[A-Za-z0-9_-]+$/.test(name)) materialIcons.set(id, iconUrl(name));
       const current = map.get(id) || {
         id,
         name: String(mat?.name || id),
